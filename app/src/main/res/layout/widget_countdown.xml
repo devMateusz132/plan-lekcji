@@ -5,6 +5,7 @@
     android:layout_height="match_parent"
     android:gravity="center_vertical"
     android:countDown="true"
+    android:fontFeatureSettings="tnum"
     android:includeFontPadding="true"
     android:maxLines="1"
     android:textColor="@color/widget_text"

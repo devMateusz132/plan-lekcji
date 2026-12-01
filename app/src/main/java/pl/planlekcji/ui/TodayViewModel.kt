@@ -98,6 +98,10 @@ class TodayViewModel(
     fun next() = selectedDate.update { if (mode.value == ViewMode.WEEK) it.plusWeeks(1) else it.plusDays(1) }
     fun goToToday() = selectedDate.update { LocalDate.now(clock) }
 
+    fun selectDay(date: LocalDate) {
+        selectedDate.value = date
+    }
+
     fun setMode(newMode: ViewMode) {
         mode.value = newMode
     }

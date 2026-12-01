@@ -16,6 +16,14 @@ import androidx.glance.currentState
 import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceModifier
 import androidx.glance.layout.height
+import androidx.glance.background
+import androidx.glance.appwidget.cornerRadius
+import androidx.glance.color.ColorProvider
+import androidx.glance.layout.Box
+import androidx.glance.layout.fillMaxHeight
+import androidx.glance.layout.width
+import androidx.glance.unit.ColorProvider
+import pl.planlekcji.ui.theme.SubjectPalette
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -86,17 +94,40 @@ fun WidgetSubtitle(text: String) {
  * w trybie odliczania, osadzony w widgecie jako RemoteViews.
  */
 @Composable
-fun Countdown(prefix: String, target: LocalDateTime, now: LocalDateTime) {
+fun Countdown(prefix: String?, target: LocalDateTime, now: LocalDateTime, large: Boolean = false) {
     val context = LocalContext.current
     val remainingMillis = Duration.between(now, target).toMillis().coerceAtLeast(0)
     // Napis i czas w jednym widoku (format „Koniec za %s”): osobny Text obok RemoteViews
     // w wierszu przycinał cyfry od dołu na launcherze HyperOS.
-    val views = RemoteViews(context.packageName, R.layout.widget_countdown).apply {
-        setChronometer(R.id.countdown, SystemClock.elapsedRealtime() + remainingMillis, "$prefix %s", true)
+    val layout = if (large) R.layout.widget_countdown_large else R.layout.widget_countdown
+    val views = RemoteViews(context.packageName, layout).apply {
+        setChronometer(R.id.countdown, SystemClock.elapsedRealtime() + remainingMillis, prefix?.let { "$it %s" }, true)
         setChronometerCountDown(R.id.countdown, true)
     }
     // Bez stałej wysokości RemoteViews zajmuje całą resztę widgetu i spycha kolejne wiersze.
-    AndroidRemoteViews(views, modifier = GlanceModifier.height(30.dp))
+    AndroidRemoteViews(views, modifier = GlanceModifier.height(if (large) 44.dp else 30.dp))
+}
+
+/** Kolory przedmiotu dla widgetów (osobno dla jasnego i ciemnego motywu). */
+fun subjectAccent(subject: String): ColorProvider =
+    ColorProvider(day = SubjectPalette.lightColorFor(subject).accent, night = SubjectPalette.darkColorFor(subject).accent)
+
+fun subjectContainer(subject: String): ColorProvider =
+    ColorProvider(day = SubjectPalette.lightColorFor(subject).container, night = SubjectPalette.darkColorFor(subject).container)
+
+fun subjectOnContainer(subject: String): ColorProvider =
+    ColorProvider(day = SubjectPalette.lightColorFor(subject).onContainer, night = SubjectPalette.darkColorFor(subject).onContainer)
+
+/** Pionowy pasek w kolorze przedmiotu. */
+@Composable
+fun SubjectBar(subject: String, height: androidx.compose.ui.unit.Dp? = null) {
+    Box(
+        modifier = GlanceModifier
+            .width(5.dp)
+            .let { if (height != null) it.height(height) else it.fillMaxHeight() }
+            .cornerRadius(3.dp)
+            .background(subjectAccent(subject)),
+    ) {}
 }
 
 fun roomLabel(context: Context, lesson: Lesson): String? =

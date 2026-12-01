@@ -169,6 +169,12 @@ fun errorMessage(kind: LibrusErrorKind): String = stringResource(
     },
 )
 
+/** Krótko do chipa w nagłówku: „Librus 7:12”. */
+@Composable
+fun syncStatusChipText(status: SyncStatus): String =
+    status.lastSuccessAtMillis?.let { stringResource(R.string.chip_synced, formatSyncTime(it)) }
+        ?: stringResource(R.string.never_synced)
+
 @Composable
 fun syncStatusText(status: SyncStatus): String = when {
     status.running -> stringResource(R.string.syncing)

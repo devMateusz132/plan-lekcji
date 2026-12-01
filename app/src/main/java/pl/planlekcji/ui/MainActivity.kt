@@ -5,13 +5,25 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import pl.planlekcji.PlanLekcjiApp
+import pl.planlekcji.R
 import pl.planlekcji.sync.SyncScheduler
 import pl.planlekcji.ui.theme.PlanLekcjiTheme
 import pl.planlekcji.widget.WidgetRefresher
@@ -22,20 +34,38 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             PlanLekcjiTheme {
-                var screen by rememberSaveable { mutableStateOf(Screen.TODAY) }
-                val back = { screen = Screen.TODAY }
-                when (screen) {
-                    Screen.TODAY -> TodayRoute(
-                        onOpenAccount = { screen = Screen.ACCOUNT },
-                        onOpenSettings = { screen = Screen.SETTINGS },
-                    )
-                    Screen.ACCOUNT -> {
-                        BackHandler(onBack = back)
-                        AccountRoute(onBack = back)
-                    }
-                    Screen.SETTINGS -> {
-                        BackHandler(onBack = back)
-                        SettingsRoute(onBack = back)
+                var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
+                var showAccount by rememberSaveable { mutableStateOf(false) }
+
+                if (showAccount) {
+                    BackHandler { showAccount = false }
+                    AccountRoute(onBack = { showAccount = false })
+                    return@PlanLekcjiTheme
+                }
+                if (tab != Tab.TODAY) BackHandler { tab = Tab.TODAY }
+
+                Scaffold(
+                    bottomBar = {
+                        NavigationBar {
+                            Tab.entries.forEach { item ->
+                                NavigationBarItem(
+                                    selected = tab == item,
+                                    onClick = { tab = item },
+                                    icon = { Icon(item.icon, contentDescription = null) },
+                                    label = { Text(stringResource(item.label)) },
+                                )
+                            }
+                        }
+                    },
+                ) { padding ->
+                    when (tab) {
+                        Tab.TODAY, Tab.WEEK -> TodayRoute(
+                            mode = if (tab == Tab.WEEK) ViewMode.WEEK else ViewMode.DAY,
+                            contentPadding = padding,
+                            onOpenAccount = { showAccount = true },
+                            onShowDay = { tab = Tab.TODAY },
+                        )
+                        Tab.SETTINGS -> SettingsRoute(contentPadding = padding, onOpenAccount = { showAccount = true })
                     }
                 }
             }
@@ -57,7 +87,11 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch { app.updater.checkIfDue() }
     }
 
-    private enum class Screen { TODAY, ACCOUNT, SETTINGS }
+    private enum class Tab(val label: Int, val icon: ImageVector) {
+        TODAY(R.string.tab_today, Icons.Filled.Home),
+        WEEK(R.string.tab_week, Icons.Filled.DateRange),
+        SETTINGS(R.string.tab_settings, Icons.Filled.Settings),
+    }
 
     private companion object {
         const val SYNC_ON_OPEN_AFTER_MILLIS = 30 * 60 * 1000L

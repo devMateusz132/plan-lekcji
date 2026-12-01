@@ -8,7 +8,8 @@ Aplikacja na Androida do błyskawicznego sprawdzania planu lekcji: **co jest ter
 
 - **Widget „Teraz”**: bieżąca lekcja, sala, odliczanie do dzwonka i następna lekcja; na przerwie — co i gdzie za chwilę.
 - **Widget „Lekcje dnia”**: lista lekcji z podświetloną bieżącą, odwołane przekreślone, zastępstwa oznaczone.
-- **Widok dnia i tygodnia** w aplikacji.
+- **Widok dnia i tygodnia** w aplikacji: oś dnia z przerwami, duża karta „Teraz” z odliczaniem, przesuwanie palcem między dniami.
+- **Kolory przedmiotów**: każdy przedmiot ma automatycznie swój kolor — ten sam w aplikacji, w tygodniu i na widgetach.
 - **Synchronizacja z Librusem**: bieżący i następny tydzień, co ~6 godzin w tle i przy otwarciu aplikacji.
 - **Powiadomienia**: o zmianach w planie (zastępstwo, odwołana lekcja, zmiana sali), przypomnienie kilka minut przed lekcją, „lekcja na żywo” z odliczaniem na ekranie blokady.
 - **Aktualizacje z GitHuba**: aplikacja sama sprawdza, czy jest nowa wersja, i instaluje ją po potwierdzeniu.

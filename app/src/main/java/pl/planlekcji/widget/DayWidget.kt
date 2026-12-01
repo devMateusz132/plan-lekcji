@@ -125,10 +125,9 @@ private fun DayContent(lessons: List<Lesson>, now: LocalDateTime) {
 private fun LessonItem(lesson: Lesson, highlighted: Boolean, upcoming: Boolean) {
     val context = LocalContext.current
     val colors = GlanceTheme.colors
-    // Kolor tła „następnej” lekcji był na HyperOS prawie nie do odróżnienia,
-    // więc następną oznaczamy napisem w kolorze akcentu i pogrubieniem.
-    val background = if (highlighted) colors.primaryContainer else colors.surfaceVariant
-    val textColor = if (highlighted) colors.onPrimaryContainer else colors.onSurfaceVariant
+    // Bieżąca lekcja w kolorze swojego przedmiotu; następna oznaczona napisem i pogrubieniem.
+    val background = if (highlighted) subjectContainer(lesson.subject) else colors.surfaceVariant
+    val textColor = if (highlighted) subjectOnContainer(lesson.subject) else colors.onSurfaceVariant
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -139,10 +138,16 @@ private fun LessonItem(lesson: Lesson, highlighted: Boolean, upcoming: Boolean) 
             .padding(horizontal = 10.dp, vertical = 6.dp)
             .clickable(actionStartActivity<MainActivity>()),
     ) {
+        if (lesson.isCanceled) {
+            Box(modifier = GlanceModifier.width(5.dp).height(30.dp).cornerRadius(3.dp).background(colors.outline)) {}
+        } else {
+            SubjectBar(lesson.subject, height = 30.dp)
+        }
+        Spacer(GlanceModifier.width(8.dp))
         Text(
-            text = lesson.number.toString(),
-            style = TextStyle(color = colors.primary, fontSize = 15.sp, fontWeight = FontWeight.Bold),
-            modifier = GlanceModifier.width(22.dp),
+            text = TimeFormat.time(lesson.start),
+            style = TextStyle(color = textColor, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+            modifier = GlanceModifier.width(40.dp),
         )
         Column(modifier = GlanceModifier.defaultWeight()) {
             Text(
@@ -180,9 +185,5 @@ private fun LessonItem(lesson: Lesson, highlighted: Boolean, upcoming: Boolean) 
                 )
             }
         }
-        Text(
-            text = TimeFormat.time(lesson.start),
-            style = TextStyle(color = textColor, fontSize = 13.sp),
-        )
     }
 }

@@ -1,6 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
+    <string name="app_title">Plan lekcji</string>
+    <string name="tab_today">Dziś</string>
+    <string name="tab_week">Tydzień</string>
+    <string name="tab_settings">Ustawienia</string>
+    <string name="chip_sample_plan">Przykładowy plan</string>
+    <string name="chip_sync_error">Błąd synchronizacji</string>
+    <string name="chip_synced">Librus %1$s</string>
+    <string name="hero_now">Teraz · lekcja %1$d</string>
+    <string name="hero_break">Przerwa · za chwilę lekcja %1$d</string>
+    <string name="hero_to_bell">do dzwonka</string>
+    <string name="hero_to_lesson">do lekcji</string>
+    <string name="hero_until">do %1$s</string>
+    <string name="hero_then">potem %1$s</string>
+    <string name="hero_last">ostatnia lekcja</string>
+    <string name="hero_free">Wolne</string>
+    <string name="hero_first_lesson">Pierwsza lekcja %1$s o %2$s</string>
+    <string name="break_minutes">przerwa %1$d min</string>
+    <string name="account_row_logged_out">Zaloguj się, żeby pobierać plan z Librusa</string>
     <string name="now_label">Teraz</string>
     <string name="break_label">Przerwa</string>
     <string name="before_school_label">Przed lekcjami</string>

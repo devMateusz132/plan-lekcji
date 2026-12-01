@@ -1,6 +1,9 @@
 package pl.planlekcji.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import pl.planlekcji.ui.theme.subjectColor
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -116,18 +119,19 @@ fun WeekGrid(
 
 @Composable
 private fun WeekCell(lesson: Lesson, isCurrent: Boolean, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val (container, content) = when {
-        isCurrent -> colors.primaryContainer to colors.onPrimaryContainer
-        lesson.status == LessonStatus.CANCELED -> colors.errorContainer.copy(alpha = 0.5f) to colors.onErrorContainer
-        lesson.status == LessonStatus.SUBSTITUTION -> colors.tertiaryContainer to colors.onTertiaryContainer
-        else -> colors.surfaceContainerHigh to colors.onSurface
-    }
+    // Kolor przedmiotu (ten sam co na osi dnia i widgetach); odwołane szare, bieżąca z obramowaniem.
+    val subject = subjectColor(lesson.subject, canceled = lesson.isCanceled)
+    val content = subject.onContainer
     Surface(
         onClick = onClick,
-        color = container,
+        color = subject.container,
         contentColor = content,
-        shape = MaterialTheme.shapes.small,
+        shape = RoundedCornerShape(8.dp),
+        border = when {
+            isCurrent -> BorderStroke(1.5.dp, subject.accent)
+            lesson.status == LessonStatus.SUBSTITUTION -> BorderStroke(1.dp, subject.accent.copy(alpha = 0.7f))
+            else -> null
+        },
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp)) {

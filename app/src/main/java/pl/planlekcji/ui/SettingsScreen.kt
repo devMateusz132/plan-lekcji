@@ -15,7 +15,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -47,10 +53,12 @@ import pl.planlekcji.widget.BellAlarm
 import pl.planlekcji.widget.WidgetRefresher
 
 @Composable
-fun SettingsRoute(onBack: () -> Unit) {
+fun SettingsRoute(contentPadding: PaddingValues, onOpenAccount: () -> Unit) {
     val context = LocalContext.current
     val app = context.applicationContext as PlanLekcjiApp
     val settings by app.settings.settings.collectAsStateWithLifecycle()
+    val session by app.sessionStore.session.collectAsStateWithLifecycle()
+    val syncStatus by app.syncStatus.status.collectAsStateWithLifecycle()
 
     // Po powrocie z ustawień systemu sprawdzamy ponownie zgody.
     var resumeCount by remember { mutableIntStateOf(0) }
@@ -78,21 +86,40 @@ fun SettingsRoute(onBack: () -> Unit) {
         WidgetRefresher.refreshAsync(app) // przelicza przypomnienia i powiadomienie na żywo
     }
 
-    Scaffold { padding ->
+    run {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
+                .padding(contentPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+            Text(stringResource(R.string.settings), style = MaterialTheme.typography.headlineMedium)
+
+            // Konto Librus — przejście do logowania / wylogowania.
+            Surface(
+                onClick = onOpenAccount,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(16.dp)) {
+                    Icon(Icons.Filled.AccountCircle, contentDescription = null, modifier = Modifier.size(40.dp), tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.account_title), style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = session?.let { (it.studentName ?: it.accountLogin) + " · " + syncStatusText(syncStatus) }
+                                ?: stringResource(R.string.account_row_logged_out),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
                 }
-                Text(stringResource(R.string.settings), style = MaterialTheme.typography.titleLarge)
             }
+
             Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
 
             val anyOn = settings.changes || settings.reminders || settings.live
