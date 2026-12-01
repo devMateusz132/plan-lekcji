@@ -25,12 +25,12 @@ fun signingValue(key: String, env: String): String? = signing.getProperty(key) ?
 
 android {
     namespace = "pl.planlekcji"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "pl.planlekcji"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = versionCodeOf(appVersionName)
         versionName = appVersionName
 

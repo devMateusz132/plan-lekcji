@@ -8,6 +8,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Bundle
+import androidx.annotation.RequiresApi
+import androidx.compose.ui.graphics.toArgb
+import pl.planlekcji.domain.DayProgress
+import pl.planlekcji.ui.theme.SubjectPalette
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -103,29 +108,96 @@ object Notifications {
      * Powiadomienie „na żywo”: bieżąca lekcja albo najbliższa (na przerwie i tuż przed lekcjami)
      * z systemowym odliczaniem do dzwonka. Poza lekcjami znika.
      */
-    fun updateLive(context: Context, enabled: Boolean, state: ScheduleState, now: LocalDateTime) {
+    /**
+     * Zwraca true, gdy powiadomienie jest widoczne — wtedy pasek dnia trzeba co chwilę
+     * przesuwać (odliczanie w chipie i powiadomieniu tyka samo).
+     */
+    fun updateLive(
+        context: Context,
+        enabled: Boolean,
+        state: ScheduleState,
+        now: LocalDateTime,
+        lessons: List<Lesson>,
+    ): Boolean {
         val content = if (enabled && canPost(context)) liveContent(context, state, now) else null
         if (content == null) {
             NotificationManagerCompat.from(context).cancel(ID_LIVE)
-            return
+            return false
         }
         val (title, text, target) = content
-        val notification = NotificationCompat.Builder(context, CHANNEL_LIVE)
+        val targetMillis = target.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val progress = DayProgress.of(lessons, now)
+
+        val notification = if (Build.VERSION.SDK_INT >= 36) {
+            liveUpdate(context, title, text, targetMillis, progress)
+        } else {
+            NotificationCompat.Builder(context, CHANNEL_LIVE)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setWhen(targetMillis)
+                .setUsesChronometer(true)
+                .setChronometerCountDown(true)
+                .apply { progress?.let { setProgress(it.totalMinutes, it.elapsedMinutes, false) } }
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setSilent(true)
+                .setContentIntent(openApp(context))
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setCategory(NotificationCompat.CATEGORY_STATUS)
+                .build()
+        }
+        post(context, ID_LIVE, notification)
+        return true
+    }
+
+    /**
+     * Android 16 Live Update: pasek całego dnia (lekcje w kolorach przedmiotów, przerwy szare)
+     * i prośba o „promocję” — chip z odliczaniem na pasku stanu, na HyperOS 3.1 Super Island.
+     * Użytkownik może to wyłączyć w ustawieniach powiadomień; wtedy zostaje zwykłe powiadomienie.
+     */
+    @RequiresApi(36)
+    private fun liveUpdate(
+        context: Context,
+        title: String,
+        text: String,
+        targetMillis: Long,
+        progress: DayProgress?,
+    ): android.app.Notification {
+        val style = android.app.Notification.ProgressStyle().setStyledByProgress(true)
+        if (progress != null) {
+            style.setProgressSegments(
+                progress.segments.map { segment ->
+                    android.app.Notification.ProgressStyle.Segment(segment.minutes).setColor(
+                        segment.lesson?.let { SubjectPalette.lightColorFor(it.subject).accent.toArgb() } ?: BREAK_COLOR,
+                    )
+                },
+            )
+            style.setProgress(progress.elapsedMinutes)
+        } else {
+            style.setProgressIndeterminate(true)
+        }
+        return android.app.Notification.Builder(context, CHANNEL_LIVE)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(text)
-            .setWhen(target.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
+            .setWhen(targetMillis)
+            .setShowWhen(true)
             .setUsesChronometer(true)
             .setChronometerCountDown(true)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setSilent(true)
             .setContentIntent(openApp(context))
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setVisibility(android.app.Notification.VISIBILITY_PUBLIC)
+            .setCategory(android.app.Notification.CATEGORY_PROGRESS)
+            .setStyle(style)
+            .addExtras(Bundle().apply { putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true) })
             .build()
-        post(context, ID_LIVE, notification)
     }
+
+    /** Klucz `Notification.EXTRA_REQUEST_PROMOTED_ONGOING` (Android 16). */
+    private const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
+    private val BREAK_COLOR = android.graphics.Color.rgb(0xB4, 0xB2, 0xA9)
 
     /** Kiedy (w stanie „przed lekcjami”) powinno się pojawić powiadomienie na żywo. */
     fun liveStartsAt(state: ScheduleState): LocalDateTime? =

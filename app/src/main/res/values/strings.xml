@@ -83,6 +83,10 @@
     <string name="sync_failed_short">Błąd synchronizacji · ostatni plan zostaje</string>
 
     <string name="settings">Ustawienia</string>
+    <string name="appearance">Wygląd</string>
+    <string name="theme_system">Kolory systemu</string>
+    <string name="theme_navy_coral">Granat i koral</string>
+    <string name="theme_amoled">AMOLED</string>
     <string name="settings_title">Powiadomienia</string>
     <!-- Nazwa aplikacji jest w app/build.gradle.kts (inna dla wersji debug). -->
     <string name="setting_changes">Zmiany w planie</string>

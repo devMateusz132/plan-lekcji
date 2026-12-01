@@ -1,6 +1,5 @@
 package pl.planlekcji.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
@@ -31,9 +30,15 @@ object SubjectPalette {
     private val light = ramps.map { SubjectColor(Color(it[0]), Color(it[3]), Color(it[2])) }
     private val dark = ramps.map { SubjectColor(Color(it[3]), Color(it[0]), Color(it[1])) }
 
+    /** AMOLED: tło prawie czarne, kolor przedmiotu tylko w tekście i akcentach (paski, obramowania). */
+    private val amoled = ramps.map { SubjectColor(Color(0xFF0E0E11), Color(it[0]), Color(it[1])) }
+
     /** Odwołane lekcje — szare, bez koloru przedmiotu. */
     val canceledLight = SubjectColor(Color(0xFFF1EFE8), Color(0xFF5F5E5A), Color(0xFF888780))
     val canceledDark = SubjectColor(Color(0xFF2C2C2A), Color(0xFFB4B2A9), Color(0xFF888780))
+    val canceledAmoled = SubjectColor(Color(0xFF0A0A0C), Color(0xFF8A8B94), Color(0xFF5C5E69))
+
+    fun amoledColorFor(subject: String) = amoled[indexFor(subject)]
 
     val size: Int get() = ramps.size
 
@@ -51,8 +56,9 @@ object SubjectPalette {
 
 @Composable
 fun subjectColor(subject: String, canceled: Boolean = false): SubjectColor {
-    val dark = isSystemInDarkTheme()
+    val dark = LocalDarkTheme.current
     return when {
+        LocalAmoled.current -> if (canceled) SubjectPalette.canceledAmoled else SubjectPalette.amoledColorFor(subject)
         canceled && dark -> SubjectPalette.canceledDark
         canceled -> SubjectPalette.canceledLight
         else -> SubjectPalette.colorFor(subject, dark)

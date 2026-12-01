@@ -3,6 +3,7 @@ package pl.planlekcji.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import pl.planlekcji.ui.theme.LocalAmoled
 import pl.planlekcji.ui.theme.subjectColor
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -130,6 +131,8 @@ private fun WeekCell(lesson: Lesson, isCurrent: Boolean, onClick: () -> Unit) {
         border = when {
             isCurrent -> BorderStroke(1.5.dp, subject.accent)
             lesson.status == LessonStatus.SUBSTITUTION -> BorderStroke(1.dp, subject.accent.copy(alpha = 0.7f))
+            // AMOLED: komórki prawie czarne, więc kolor przedmiotu jest w obramowaniu.
+            LocalAmoled.current -> BorderStroke(1.dp, subject.accent.copy(alpha = 0.55f))
             else -> null
         },
         modifier = Modifier.fillMaxWidth(),

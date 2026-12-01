@@ -120,6 +120,8 @@ fun SettingsRoute(contentPadding: PaddingValues, onOpenAccount: () -> Unit) {
                 }
             }
 
+            ThemePicker()
+
             Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
 
             val anyOn = settings.changes || settings.reminders || settings.live

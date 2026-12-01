@@ -5,6 +5,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import android.graphics.Color
+import androidx.activity.SystemBarStyle
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import pl.planlekcji.ui.theme.isAppInDarkTheme
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
@@ -32,8 +39,19 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val app = application as PlanLekcjiApp
         setContent {
-            PlanLekcjiTheme {
+            val theme by app.settings.theme.collectAsStateWithLifecycle()
+            val dark = isAppInDarkTheme(theme)
+            // Ikony paska stanu muszą być jasne także wtedy, gdy AMOLED jest ciemny przy jasnym telefonie.
+            DisposableEffect(dark) {
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
+                    navigationBarStyle = SystemBarStyle.auto(LIGHT_SCRIM, DARK_SCRIM) { dark },
+                )
+                onDispose { }
+            }
+            PlanLekcjiTheme(theme = theme) {
                 var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
                 var showAccount by rememberSaveable { mutableStateOf(false) }
 
@@ -58,14 +76,17 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                 ) { padding ->
-                    when (tab) {
-                        Tab.TODAY, Tab.WEEK -> TodayRoute(
-                            mode = if (tab == Tab.WEEK) ViewMode.WEEK else ViewMode.DAY,
-                            contentPadding = padding,
-                            onOpenAccount = { showAccount = true },
-                            onShowDay = { tab = Tab.TODAY },
-                        )
-                        Tab.SETTINGS -> SettingsRoute(contentPadding = padding, onOpenAccount = { showAccount = true })
+                    // Zmiana zakładki: krótkie przenikanie zamiast twardego przeskoku.
+                    Crossfade(targetState = tab, animationSpec = tween(220), label = "tab") { current ->
+                        when (current) {
+                            Tab.TODAY, Tab.WEEK -> TodayRoute(
+                                mode = if (current == Tab.WEEK) ViewMode.WEEK else ViewMode.DAY,
+                                contentPadding = padding,
+                                onOpenAccount = { showAccount = true },
+                                onShowDay = { tab = Tab.TODAY },
+                            )
+                            Tab.SETTINGS -> SettingsRoute(contentPadding = padding, onOpenAccount = { showAccount = true })
+                        }
                     }
                 }
             }
@@ -95,5 +116,8 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val SYNC_ON_OPEN_AFTER_MILLIS = 30 * 60 * 1000L
+        // Domyślne przyciemnienie paska nawigacji w trybie przycisków (jak w enableEdgeToEdge).
+        val LIGHT_SCRIM = android.graphics.Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
+        val DARK_SCRIM = android.graphics.Color.argb(0x80, 0x1b, 0x1b, 0x1b)
     }
 }

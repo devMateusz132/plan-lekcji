@@ -21,11 +21,12 @@ object BellAlarm {
         Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
             context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
 
-    fun schedule(context: Context, at: LocalDateTime) {
+    /** [liveOnly]: to tylko przesunięcie paska postępu w powiadomieniu, bez przerysowania widgetów. */
+    fun schedule(context: Context, at: LocalDateTime, liveOnly: Boolean = false) {
         val alarmManager = context.getSystemService(AlarmManager::class.java)
         // Pół sekundy zapasu, żeby po alarmie stan był już na pewno „po dzwonku”.
         val triggerAt = at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() + 500
-        val intent = pendingIntent(context)
+        val intent = pendingIntent(context, liveOnly)
         if (canScheduleExact(context)) {
             alarmManager.setExact(AlarmManager.RTC, triggerAt, intent)
         } else {
@@ -38,11 +39,13 @@ object BellAlarm {
         context.getSystemService(AlarmManager::class.java).cancel(pendingIntent(context))
     }
 
-    private fun pendingIntent(context: Context): PendingIntent =
+    private fun pendingIntent(context: Context, liveOnly: Boolean = false): PendingIntent =
         PendingIntent.getBroadcast(
             context,
             REQUEST_CODE,
-            Intent(context, RefreshReceiver::class.java).setAction(RefreshReceiver.ACTION_REFRESH),
+            Intent(context, RefreshReceiver::class.java)
+                .setAction(RefreshReceiver.ACTION_REFRESH)
+                .putExtra(RefreshReceiver.EXTRA_LIVE_ONLY, liveOnly),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 }

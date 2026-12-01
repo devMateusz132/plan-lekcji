@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- Zmiany w planie, przypomnienia przed lekcją, lekcja na żywo. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Android 16 Live Updates: „Lekcja na żywo” jako chip na pasku stanu / Super Island. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <!-- Instalowanie aktualizacji pobranych z GitHub Releases (użytkownik zatwierdza każdą). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Po restarcie telefonu trzeba ponownie ustawić alarm na najbliższy dzwonek. -->

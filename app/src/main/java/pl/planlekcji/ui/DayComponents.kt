@@ -1,7 +1,20 @@
 package pl.planlekcji.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.runtime.getValue
+import pl.planlekcji.ui.theme.LocalAmoled
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,14 +81,25 @@ fun DayStrip(
         days.forEach { date ->
             val isSelected = date == selected
             val isToday = date == today
-            Surface(
-                onClick = { onSelect(date) },
-                color = if (isSelected) colors.onSurface else Color.Transparent,
-                contentColor = when {
-                    isSelected -> colors.surface
+            // Zaznaczenie płynnie „przeskakuje” na wybrany dzień.
+            val background by animateColorAsState(
+                if (isSelected) colors.primary else colors.primary.copy(alpha = 0f),
+                tween(250),
+                label = "day",
+            )
+            val content by animateColorAsState(
+                when {
+                    isSelected -> colors.onPrimary
                     isToday -> colors.primary
                     else -> colors.onSurfaceVariant
                 },
+                tween(250),
+                label = "dayText",
+            )
+            Surface(
+                onClick = { onSelect(date) },
+                color = background,
+                contentColor = content,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.weight(1f),
             ) {
@@ -185,20 +209,33 @@ private fun HeroCard(
     progress: Float?,
     footer: String,
 ) {
-    Surface(color = colors.container, contentColor = colors.onContainer, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
+    // Na dzwonku karta płynnie przechodzi w kolor następnego przedmiotu.
+    val container by animateColorAsState(colors.container, tween(COLOR_MILLIS), label = "container")
+    val onContainer by animateColorAsState(colors.onContainer, tween(COLOR_MILLIS), label = "onContainer")
+    val accent by animateColorAsState(colors.accent, tween(COLOR_MILLIS), label = "accent")
+    // Postęp przesuwa się płynnie zamiast skakać co sekundę.
+    val smoothProgress by animateFloatAsState(progress ?: 0f, tween(900, easing = LinearEasing), label = "progress")
+
+    Surface(
+        color = container,
+        contentColor = onContainer,
+        shape = RoundedCornerShape(24.dp),
+        border = if (LocalAmoled.current) BorderStroke(1.dp, accent) else null,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
         Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
-            Text(label, style = MaterialTheme.typography.labelLarge, color = colors.accent)
-            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            SwappingText(label, MaterialTheme.typography.labelLarge, accent)
+            SwappingText(title, MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold), onContainer, maxLines = 2)
             Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 4.dp)) {
                 Text(countdown, style = MaterialTheme.typography.displayMedium.merge(tabular), fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.width(8.dp))
-                Text(countdownLabel, style = MaterialTheme.typography.bodyMedium, color = colors.accent, modifier = Modifier.padding(bottom = 8.dp))
+                SwappingText(countdownLabel, MaterialTheme.typography.bodyMedium, accent, modifier = Modifier.padding(bottom = 8.dp))
             }
             if (progress != null) {
                 LinearProgressIndicator(
-                    progress = { progress },
-                    color = colors.accent,
-                    trackColor = colors.accent.copy(alpha = 0.22f),
+                    progress = { smoothProgress },
+                    color = accent,
+                    trackColor = accent.copy(alpha = 0.22f),
                     strokeCap = StrokeCap.Round,
                     gapSize = 0.dp,
                     drawStopIndicator = {},
@@ -209,8 +246,32 @@ private fun HeroCard(
                 )
                 Spacer(Modifier.height(8.dp))
             }
-            Text(footer, style = MaterialTheme.typography.bodyMedium, color = colors.accent)
+            SwappingText(footer, MaterialTheme.typography.bodyMedium, accent)
         }
+    }
+}
+
+private const val COLOR_MILLIS = 600
+
+/** Tekst, który przy zmianie treści (np. nowa lekcja) zanika i wjeżdża od dołu. */
+@Composable
+private fun SwappingText(
+    text: String,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier,
+    maxLines: Int = 1,
+) {
+    AnimatedContent(
+        targetState = text,
+        transitionSpec = {
+            (fadeIn(tween(300, delayMillis = 120)) + slideInVertically(tween(300, delayMillis = 120)) { it / 3 }) togetherWith
+                fadeOut(tween(150))
+        },
+        modifier = modifier,
+        label = "text",
+    ) { value ->
+        Text(value, style = style, color = color, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -272,11 +333,19 @@ private fun BreakLabel(minutes: Long) {
 @Composable
 private fun TimelineRow(lesson: Lesson, past: Boolean, isCurrent: Boolean, isNext: Boolean) {
     val colors = subjectColor(lesson.subject, canceled = lesson.isCanceled)
+    val amoled = LocalAmoled.current
+    // Na dzwonku: skończona lekcja płynnie przygasa, a nowa bieżąca dostaje obramowanie.
+    val rowAlpha by animateFloatAsState(if (past && !isCurrent) 0.5f else 1f, tween(500), label = "alpha")
+    val borderColor by animateColorAsState(
+        if (isCurrent) colors.accent else colors.accent.copy(alpha = 0f),
+        tween(500),
+        label = "border",
+    )
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .alpha(if (past && !isCurrent) 0.5f else 1f),
+            .alpha(rowAlpha),
     ) {
         Text(
             text = TimeFormat.time(lesson.start),
@@ -291,10 +360,23 @@ private fun TimelineRow(lesson: Lesson, past: Boolean, isCurrent: Boolean, isNex
             color = colors.container,
             contentColor = colors.onContainer,
             shape = RoundedCornerShape(14.dp),
-            border = if (isCurrent) BorderStroke(1.5.dp, colors.accent) else null,
+            border = BorderStroke(1.5.dp, borderColor),
             modifier = Modifier.weight(1f),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(IntrinsicSize.Min)) {
+                // AMOLED: zamiast kolorowego tła — kolorowy pasek przy lewej krawędzi.
+                if (amoled) {
+                    Box(
+                        modifier = Modifier
+                            .width(4.dp)
+                            .fillMaxHeight()
+                            .background(colors.accent),
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f).padding(horizontal = 14.dp, vertical = 11.dp),
+                ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = lesson.subject,
@@ -310,6 +392,7 @@ private fun TimelineRow(lesson: Lesson, past: Boolean, isCurrent: Boolean, isNex
                 }
                 Spacer(Modifier.width(8.dp))
                 TrailingBadge(lesson, colors, past, isCurrent, isNext)
+                }
             }
         }
     }

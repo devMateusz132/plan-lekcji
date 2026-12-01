@@ -39,6 +39,16 @@ class SettingsStore(context: Context) {
         state.value = new
     }
 
+    private val themeState = MutableStateFlow(
+        runCatching { AppTheme.valueOf(prefs.getString(KEY_THEME, null) ?: "") }.getOrDefault(AppTheme.SYSTEM),
+    )
+    val theme: StateFlow<AppTheme> = themeState.asStateFlow()
+
+    fun setTheme(theme: AppTheme) {
+        prefs.edit().putString(KEY_THEME, theme.name).apply()
+        themeState.value = theme
+    }
+
     /** Czy już raz pytaliśmy o zgodę na powiadomienia (żeby nie męczyć przy każdym otwarciu). */
     var permissionAsked: Boolean
         get() = prefs.getBoolean(KEY_PERMISSION_ASKED, false)
@@ -50,5 +60,9 @@ class SettingsStore(context: Context) {
         const val KEY_REMINDER_MINUTES = "reminder_minutes"
         const val KEY_LIVE = "notify_live"
         const val KEY_PERMISSION_ASKED = "permission_asked"
+        const val KEY_THEME = "theme"
     }
 }
+
+/** Wygląd aplikacji. Dwa pierwsze idą za jasnym/ciemnym trybem telefonu, AMOLED jest zawsze ciemny. */
+enum class AppTheme { SYSTEM, NAVY_CORAL, AMOLED }

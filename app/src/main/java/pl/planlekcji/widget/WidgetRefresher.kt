@@ -24,15 +24,18 @@ object WidgetRefresher {
      * przypomnienie o następnej lekcji i alarm na najbliższą zmianę stanu (dzwonek albo północ).
      * Wołane po każdym dzwonku, po synchronizacji, po otwarciu aplikacji i po zmianie ustawień.
      */
-    suspend fun refresh(context: Context) {
+    suspend fun refresh(context: Context, liveOnly: Boolean = false) {
         val app = context.applicationContext as PlanLekcjiApp
         val manager = GlanceAppWidgetManager(app)
         var anyWidget = false
         for (widget in widgets) {
             for (id in manager.getGlanceIds(widget.javaClass)) {
                 anyWidget = true
-                updateAppWidgetState(app, id) { it[LAST_REFRESH] = System.currentTimeMillis() }
-                widget.update(app, id)
+                // Tyknięcie samego paska postępu nie zmienia stanu — widgetów nie przerysowujemy.
+                if (!liveOnly) {
+                    updateAppWidgetState(app, id) { it[LAST_REFRESH] = System.currentTimeMillis() }
+                    widget.update(app, id)
+                }
             }
         }
 
@@ -42,8 +45,8 @@ object WidgetRefresher {
         val lessons = app.repository.getLessons(today, today.plusDays(WINDOW_DAYS))
         val state = ScheduleCalculator.compute(lessons, now)
 
-        Notifications.updateLive(app, settings.live, state, now)
-        LessonReminders.reschedule(app, lessons, now, settings)
+        val liveShown = Notifications.updateLive(app, settings.live, state, now, lessons)
+        if (!liveOnly) LessonReminders.reschedule(app, lessons, now, settings)
 
         if (!anyWidget && !settings.live) {
             BellAlarm.cancel(app)
@@ -54,8 +57,16 @@ object WidgetRefresher {
             // Powiadomienie na żywo pojawia się pół godziny przed pierwszą lekcją.
             Notifications.liveStartsAt(state)?.takeIf { it.isAfter(now) }?.let { next = minOf(next, it) }
         }
-        BellAlarm.schedule(app, next)
+        // Gdy widać powiadomienie na żywo, pasek dnia przesuwamy co LIVE_TICK_MINUTES minut.
+        val tick = now.plusMinutes(LIVE_TICK_MINUTES)
+        if (liveShown && tick.isBefore(next)) {
+            BellAlarm.schedule(app, tick, liveOnly = true)
+        } else {
+            BellAlarm.schedule(app, next, liveOnly = false)
+        }
     }
+
+    private const val LIVE_TICK_MINUTES = 2L
 
     fun refreshAsync(context: Context) {
         val app = context.applicationContext as PlanLekcjiApp
