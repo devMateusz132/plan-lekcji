@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Dokładny alarm na dzwonek, żeby widget przełączał lekcje na czas. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- Zmiany w planie, przypomnienia przed lekcją, lekcja na żywo. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Po restarcie telefonu trzeba ponownie ustawić alarm na najbliższy dzwonek. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
@@ -47,6 +49,10 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/day_widget_info" />
         </receiver>
+
+        <receiver
+            android:name=".notify.ReminderReceiver"
+            android:exported="false" />
 
         <receiver
             android:name=".widget.RefreshReceiver"

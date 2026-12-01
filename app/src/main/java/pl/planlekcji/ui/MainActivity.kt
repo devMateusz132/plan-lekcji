@@ -20,12 +20,21 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             PlanLekcjiTheme {
-                var showAccount by rememberSaveable { mutableStateOf(false) }
-                if (showAccount) {
-                    BackHandler { showAccount = false }
-                    AccountRoute(onBack = { showAccount = false })
-                } else {
-                    TodayRoute(onOpenAccount = { showAccount = true })
+                var screen by rememberSaveable { mutableStateOf(Screen.TODAY) }
+                val back = { screen = Screen.TODAY }
+                when (screen) {
+                    Screen.TODAY -> TodayRoute(
+                        onOpenAccount = { screen = Screen.ACCOUNT },
+                        onOpenSettings = { screen = Screen.SETTINGS },
+                    )
+                    Screen.ACCOUNT -> {
+                        BackHandler(onBack = back)
+                        AccountRoute(onBack = back)
+                    }
+                    Screen.SETTINGS -> {
+                        BackHandler(onBack = back)
+                        SettingsRoute(onBack = back)
+                    }
                 }
             }
         }
@@ -43,6 +52,8 @@ class MainActivity : ComponentActivity() {
             if (System.currentTimeMillis() - last > SYNC_ON_OPEN_AFTER_MILLIS) SyncScheduler.syncSoon(this)
         }
     }
+
+    private enum class Screen { TODAY, ACCOUNT, SETTINGS }
 
     private companion object {
         const val SYNC_ON_OPEN_AFTER_MILLIS = 30 * 60 * 1000L

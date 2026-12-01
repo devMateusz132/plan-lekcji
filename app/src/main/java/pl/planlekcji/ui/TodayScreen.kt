@@ -1,9 +1,20 @@
 package pl.planlekcji.ui
 
+import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.runtime.LaunchedEffect
+import pl.planlekcji.notify.Notifications
+import java.time.LocalDate
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -55,7 +66,11 @@ import java.time.Duration
 import java.time.LocalDateTime
 
 @Composable
-fun TodayRoute(onOpenAccount: () -> Unit, viewModel: TodayViewModel = viewModel(factory = TodayViewModel.Factory)) {
+fun TodayRoute(
+    onOpenAccount: () -> Unit,
+    onOpenSettings: () -> Unit,
+    viewModel: TodayViewModel = viewModel(factory = TodayViewModel.Factory),
+) {
     val ui by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val app = context.applicationContext as PlanLekcjiApp
@@ -65,6 +80,19 @@ fun TodayRoute(onOpenAccount: () -> Unit, viewModel: TodayViewModel = viewModel(
         session == null -> stringResource(R.string.sample_plan_hint)
         syncStatus.error != null && !syncStatus.running -> stringResource(R.string.sync_failed_short)
         else -> syncStatusText(syncStatus)
+    }
+
+    // Powiadomienia o zmianach są domyślnie włączone — po zalogowaniu raz prosimy o zgodę.
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(session != null) {
+        if (session != null &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !Notifications.canPost(context) &&
+            !app.settings.permissionAsked
+        ) {
+            app.settings.permissionAsked = true
+            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 
     // Po każdym powrocie do aplikacji sprawdzamy, czy widget potrzebuje zgody na dokładne alarmy.
@@ -82,6 +110,9 @@ fun TodayRoute(onOpenAccount: () -> Unit, viewModel: TodayViewModel = viewModel(
         sourceText = sourceText,
         sourceIsError = session != null && syncStatus.error != null && !syncStatus.running,
         onOpenAccount = onOpenAccount,
+        onOpenSettings = onOpenSettings,
+        onModeChange = viewModel::setMode,
+        onOpenDay = viewModel::openDay,
         showExactAlarmHint = needsExactAlarm,
         onGrantExactAlarm = {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -90,8 +121,8 @@ fun TodayRoute(onOpenAccount: () -> Unit, viewModel: TodayViewModel = viewModel(
                 )
             }
         },
-        onPreviousDay = viewModel::previousDay,
-        onNextDay = viewModel::nextDay,
+        onPrevious = viewModel::previous,
+        onNext = viewModel::next,
         onToday = viewModel::goToToday,
     )
 }
@@ -102,10 +133,13 @@ fun TodayScreen(
     sourceText: String,
     sourceIsError: Boolean,
     onOpenAccount: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onModeChange: (ViewMode) -> Unit,
+    onOpenDay: (LocalDate) -> Unit,
     showExactAlarmHint: Boolean,
     onGrantExactAlarm: () -> Unit,
-    onPreviousDay: () -> Unit,
-    onNextDay: () -> Unit,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
     onToday: () -> Unit,
 ) {
     val current = (ui.state as? ScheduleState.InLesson)?.lesson
@@ -123,36 +157,50 @@ fun TodayScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item { SourceBar(sourceText, sourceIsError, onOpenAccount) }
+            item { SourceBar(sourceText, sourceIsError, onOpenAccount, onOpenSettings) }
             if (showExactAlarmHint) {
                 item { ExactAlarmHint(onGrantExactAlarm) }
             }
             item { NowCard(ui.state, ui.now) }
-            item { DayHeader(ui, onPreviousDay, onNextDay, onToday) }
-            if (ui.lessonsOfSelectedDay.isEmpty()) {
+            item { ModeSwitch(ui.mode, onModeChange) }
+            item { PeriodHeader(ui, onPrevious, onNext, onToday) }
+
+            val empty = if (ui.mode == ViewMode.DAY) ui.lessonsOfSelectedDay.isEmpty() else ui.lessonsOfSelectedWeek.isEmpty()
+            if (empty) {
                 item {
                     Text(
-                        text = stringResource(R.string.no_lessons_this_day),
+                        text = stringResource(if (ui.mode == ViewMode.DAY) R.string.no_lessons_this_day else R.string.no_lessons_this_week),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 24.dp),
                     )
                 }
-            }
-            items(ui.lessonsOfSelectedDay, key = { "${it.date}-${it.number}-${it.start}" }) { lesson ->
-                LessonRow(
-                    lesson = lesson,
-                    isCurrent = lesson == current,
-                    isUpcoming = lesson == upcoming,
-                )
+            } else if (ui.mode == ViewMode.WEEK) {
+                item {
+                    WeekGrid(
+                        weekStart = ui.weekStart,
+                        lessons = ui.lessonsOfSelectedWeek,
+                        today = ui.now.toLocalDate(),
+                        currentLesson = current,
+                        onOpenDay = onOpenDay,
+                    )
+                }
+            } else {
+                items(ui.lessonsOfSelectedDay, key = { "${it.date}-${it.number}-${it.start}-${it.status}" }) { lesson ->
+                    LessonRow(
+                        lesson = lesson,
+                        isCurrent = lesson == current,
+                        isUpcoming = lesson == upcoming,
+                    )
+                }
             }
         }
     }
 }
 
-/** Skąd jest plan (przykładowy / Librus + czas synchronizacji) i wejście do konta. */
+/** Skąd jest plan (przykładowy / Librus + czas synchronizacji), ustawienia i konto. */
 @Composable
-private fun SourceBar(text: String, isError: Boolean, onOpenAccount: () -> Unit) {
+private fun SourceBar(text: String, isError: Boolean, onOpenAccount: () -> Unit, onOpenSettings: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Text(
             text = text,
@@ -160,8 +208,26 @@ private fun SourceBar(text: String, isError: Boolean, onOpenAccount: () -> Unit)
             color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
+        IconButton(onClick = onOpenSettings) {
+            Icon(Icons.Filled.Notifications, contentDescription = stringResource(R.string.settings))
+        }
         IconButton(onClick = onOpenAccount) {
             Icon(Icons.Filled.AccountCircle, contentDescription = stringResource(R.string.account))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ModeSwitch(mode: ViewMode, onModeChange: (ViewMode) -> Unit) {
+    val options = listOf(ViewMode.DAY to R.string.mode_day, ViewMode.WEEK to R.string.mode_week)
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        options.forEachIndexed { index, (option, label) ->
+            SegmentedButton(
+                selected = mode == option,
+                onClick = { onModeChange(option) },
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+            ) { Text(stringResource(label)) }
         }
     }
 }
@@ -265,36 +331,59 @@ private fun CardLabel(text: String) {
 private fun lessonSummary(lesson: Lesson): String =
     listOfNotNull(lesson.subject, lesson.room?.let { stringResource(R.string.room, it) }).joinToString(" · ")
 
+/** Nagłówek z wybranym dniem albo tygodniem i strzałkami. */
 @Composable
-private fun DayHeader(
+private fun PeriodHeader(
     ui: TodayUiState,
-    onPreviousDay: () -> Unit,
-    onNextDay: () -> Unit,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
     onToday: () -> Unit,
 ) {
+    val week = ui.mode == ViewMode.WEEK
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            IconButton(onClick = onPreviousDay) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.previous_day))
+            IconButton(onClick = onPrevious) {
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    contentDescription = stringResource(if (week) R.string.previous_week else R.string.previous_day),
+                )
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
-                val dayName = TimeFormat.dayName(ui.selectedDate.dayOfWeek)
-                Text(
-                    text = if (ui.isToday) "${stringResource(R.string.today)} · $dayName" else dayName,
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                Text(
-                    text = TimeFormat.dayAndMonth(ui.selectedDate),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (week) {
+                    Text(
+                        text = stringResource(if (ui.isCurrentWeek) R.string.this_week else R.string.week),
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    Text(
+                        text = "${TimeFormat.dayAndMonth(ui.weekStart)} – ${TimeFormat.dayAndMonth(ui.weekStart.plusDays(6))}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    val dayName = TimeFormat.dayName(ui.selectedDate.dayOfWeek)
+                    Text(
+                        text = if (ui.isToday) "${stringResource(R.string.today)} · $dayName" else dayName,
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    Text(
+                        text = TimeFormat.dayAndMonth(ui.selectedDate),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
-            IconButton(onClick = onNextDay) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.next_day))
+            IconButton(onClick = onNext) {
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = stringResource(if (week) R.string.next_week else R.string.next_day),
+                )
             }
         }
-        if (!ui.isToday) {
-            TextButton(onClick = onToday) { Text(stringResource(R.string.back_to_today)) }
+        val away = if (week) !ui.isCurrentWeek else !ui.isToday
+        if (away) {
+            TextButton(onClick = onToday) {
+                Text(stringResource(if (week) R.string.back_to_this_week else R.string.back_to_today))
+            }
         }
     }
 }

@@ -12,9 +12,11 @@ Test widgetów bez czekania do rana (tylko wersja debug) — krótkie lekcje zac
 ```
 adb shell am broadcast -a pl.planlekcji.debug.DEMO -n pl.planlekcji/.debug.DemoReceiver
 adb shell am broadcast -a pl.planlekcji.debug.RESET -n pl.planlekcji/.debug.DemoReceiver
+adb shell am broadcast -a pl.planlekcji.debug.NOTIFY_CHANGE -n pl.planlekcji/.debug.DemoReceiver
+adb shell am broadcast -a pl.planlekcji.debug.REMIND -n pl.planlekcji/.debug.DemoReceiver
 ```
 - [x] Krok 3: logowanie i synchronizacja z Librusem (konto Librus → konto ucznia → plan na bieżący i następny tydzień; sprawdzone na prawdziwym koncie)
-- [ ] Krok 4: zastępstwa, powiadomienia, widok tygodnia, kafelek w szybkich ustawieniach
+- [x] Krok 4: powiadomienia (zmiany w planie po synchronizacji, przypomnienie przed lekcją, lekcja na żywo z odliczaniem) i widok tygodnia; sprawdzone na telefonie. Kafelek w szybkich ustawieniach — jeszcze nie.
 - [ ] Krok 5: podpisany APK do rozesłania klasie
 
 ## Uruchomienie
@@ -36,6 +38,7 @@ Testy logiki (bez emulatora):
 - `app/src/main/java/pl/planlekcji/ui/`: ekran „Dziś” w Jetpack Compose
 - `app/src/main/java/pl/planlekcji/librus/`: klient Librusa (`LibrusClient`), parsowanie odpowiedzi (`LibrusParser`, `PortalHtml`), zaszyfrowana sesja (`SessionStore`), synchronizacja (`LibrusSync`)
 - `app/src/main/java/pl/planlekcji/sync/`: synchronizacja w tle (WorkManager, co ~6 h)
+- `app/src/main/java/pl/planlekcji/notify/`: powiadomienia (`Notifications`), przypomnienia przed lekcją (`LessonReminders`), ustawienia (`SettingsStore`); wykrywanie zmian to `domain/ScheduleDiff`
 - `app/src/main/java/pl/planlekcji/widget/`: widgety (Jetpack Glance), alarm na najbliższy dzwonek (`BellAlarm`), odświeżanie (`WidgetRefresher`, `RefreshReceiver`)
 
 ## Librus

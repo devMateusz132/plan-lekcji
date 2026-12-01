@@ -8,6 +8,8 @@
             <intent-filter>
                 <action android:name="pl.planlekcji.debug.DEMO" />
                 <action android:name="pl.planlekcji.debug.RESET" />
+                <action android:name="pl.planlekcji.debug.NOTIFY_CHANGE" />
+                <action android:name="pl.planlekcji.debug.REMIND" />
             </intent-filter>
         </receiver>
     </application>

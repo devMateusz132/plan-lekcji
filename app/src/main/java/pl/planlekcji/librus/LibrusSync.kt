@@ -4,10 +4,14 @@ import android.content.Context
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import pl.planlekcji.data.ScheduleRepository
+import pl.planlekcji.domain.ScheduleDiff
+import pl.planlekcji.notify.Notifications
+import pl.planlekcji.notify.SettingsStore
 import pl.planlekcji.sync.SyncScheduler
 import pl.planlekcji.widget.WidgetRefresher
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.temporal.TemporalAdjusters
 
 /** Logowanie, wylogowanie i synchronizacja planu z Librusa do lokalnej bazy. */
@@ -17,6 +21,7 @@ class LibrusSync(
     private val sessions: SessionStore,
     private val status: SyncStatusStore,
     private val schedule: ScheduleRepository,
+    private val settings: SettingsStore,
 ) {
     private val mutex = Mutex()
 
@@ -82,7 +87,12 @@ class LibrusSync(
             val dictionaries = client.dictionaries(apiToken)
             val lessons = client.timetable(apiToken, monday, dictionaries) +
                 client.timetable(apiToken, monday.plusWeeks(1), dictionaries)
+            val previous = schedule.getLessons(monday, monday.plusDays(13))
             schedule.replaceLessons(monday, monday.plusDays(13), lessons)
+
+            if (settings.settings.value.changes) {
+                Notifications.showChanges(context, ScheduleDiff.compute(previous, lessons, LocalDateTime.now()))
+            }
 
             val current = sessions.session.value
             if (current != null && current.studentName == null) {

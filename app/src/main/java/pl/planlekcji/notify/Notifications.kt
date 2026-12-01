@@ -1,0 +1,175 @@
+package pl.planlekcji.notify
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import pl.planlekcji.R
+import pl.planlekcji.domain.ChangeText
+import pl.planlekcji.domain.Lesson
+import pl.planlekcji.domain.ScheduleChange
+import pl.planlekcji.domain.ScheduleState
+import pl.planlekcji.domain.TimeFormat
+import pl.planlekcji.ui.MainActivity
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+object Notifications {
+    const val CHANNEL_CHANGES = "changes"
+    const val CHANNEL_REMINDERS = "reminders"
+    const val CHANNEL_LIVE = "live"
+
+    private const val ID_CHANGES = 1
+    private const val ID_REMINDER = 2
+    private const val ID_LIVE = 3
+
+    /** Na ile przed pierwszą lekcją pokazać powiadomienie „na żywo”. */
+    const val LIVE_BEFORE_SCHOOL_MINUTES = 30L
+
+    fun createChannels(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannels(
+            listOf(
+                NotificationChannel(CHANNEL_CHANGES, context.getString(R.string.channel_changes), NotificationManager.IMPORTANCE_DEFAULT)
+                    .apply { description = context.getString(R.string.channel_changes_description) },
+                NotificationChannel(CHANNEL_REMINDERS, context.getString(R.string.channel_reminders), NotificationManager.IMPORTANCE_HIGH)
+                    .apply { description = context.getString(R.string.channel_reminders_description) },
+                NotificationChannel(CHANNEL_LIVE, context.getString(R.string.channel_live), NotificationManager.IMPORTANCE_LOW)
+                    .apply {
+                        description = context.getString(R.string.channel_live_description)
+                        setShowBadge(false)
+                    },
+            ),
+        )
+    }
+
+    fun canPost(context: Context): Boolean {
+        val permitted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        return permitted && NotificationManagerCompat.from(context).areNotificationsEnabled()
+    }
+
+    fun showChanges(context: Context, changes: List<ScheduleChange>) {
+        if (changes.isEmpty() || !canPost(context)) return
+        val today = LocalDate.now()
+        val lines = changes.map { ChangeText.line(it, today) }
+        val style = NotificationCompat.InboxStyle().also { inbox -> lines.take(7).forEach(inbox::addLine) }
+        if (lines.size > 7) style.setSummaryText("+${lines.size - 7}")
+        val notification = NotificationCompat.Builder(context, CHANNEL_CHANGES)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(ChangeText.title(changes.size))
+            .setContentText(lines.first())
+            .setStyle(style)
+            .setContentIntent(openApp(context))
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_EVENT)
+            .build()
+        post(context, ID_CHANGES, notification)
+    }
+
+    fun showReminder(context: Context, lesson: Lesson) {
+        if (!canPost(context)) return
+        val startsAt = lesson.startAt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val room = lesson.room?.let { context.getString(R.string.room, it) }
+        val notification = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(listOfNotNull(lesson.subject, room).joinToString(" · "))
+            .setContentText(
+                listOfNotNull(context.getString(R.string.live_starts, TimeFormat.time(lesson.start)), lesson.teacher)
+                    .joinToString(" · "),
+            )
+            .setWhen(startsAt)
+            .setUsesChronometer(true)
+            .setChronometerCountDown(true)
+            .setTimeoutAfter((startsAt - System.currentTimeMillis()).coerceAtLeast(60_000))
+            .setContentIntent(openApp(context))
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .build()
+        post(context, ID_REMINDER, notification)
+    }
+
+    /**
+     * Powiadomienie „na żywo”: bieżąca lekcja albo najbliższa (na przerwie i tuż przed lekcjami)
+     * z systemowym odliczaniem do dzwonka. Poza lekcjami znika.
+     */
+    fun updateLive(context: Context, enabled: Boolean, state: ScheduleState, now: LocalDateTime) {
+        val content = if (enabled && canPost(context)) liveContent(context, state, now) else null
+        if (content == null) {
+            NotificationManagerCompat.from(context).cancel(ID_LIVE)
+            return
+        }
+        val (title, text, target) = content
+        val notification = NotificationCompat.Builder(context, CHANNEL_LIVE)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setWhen(target.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
+            .setUsesChronometer(true)
+            .setChronometerCountDown(true)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setContentIntent(openApp(context))
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .build()
+        post(context, ID_LIVE, notification)
+    }
+
+    /** Kiedy (w stanie „przed lekcjami”) powinno się pojawić powiadomienie na żywo. */
+    fun liveStartsAt(state: ScheduleState): LocalDateTime? =
+        (state as? ScheduleState.BeforeSchool)?.next?.startAt?.minusMinutes(LIVE_BEFORE_SCHOOL_MINUTES)
+
+    private fun liveContent(context: Context, state: ScheduleState, now: LocalDateTime): Triple<String, String, LocalDateTime>? {
+        fun summary(lesson: Lesson) = listOfNotNull(lesson.subject, lesson.room?.let { context.getString(R.string.room, it) })
+            .joinToString(" · ")
+        return when (state) {
+            is ScheduleState.InLesson -> Triple(
+                summary(state.lesson),
+                context.getString(R.string.live_until, TimeFormat.time(state.lesson.end)) +
+                    (state.next?.let { " · " + context.getString(R.string.widget_then, summary(it)) } ?: ""),
+                state.lesson.endAt,
+            )
+            is ScheduleState.Break -> Triple(
+                context.getString(R.string.live_break, summary(state.next)),
+                context.getString(R.string.live_starts, TimeFormat.time(state.next.start)),
+                state.next.startAt,
+            )
+            is ScheduleState.BeforeSchool -> {
+                val showFrom = liveStartsAt(state) ?: return null
+                if (now.isBefore(showFrom)) return null
+                Triple(
+                    summary(state.next),
+                    context.getString(R.string.live_starts, TimeFormat.time(state.next.start)),
+                    state.next.startAt,
+                )
+            }
+            else -> null
+        }
+    }
+
+    private fun openApp(context: Context): PendingIntent =
+        PendingIntent.getActivity(
+            context,
+            0,
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+    @Suppress("MissingPermission") // sprawdzane w canPost()
+    private fun post(context: Context, id: Int, notification: android.app.Notification) {
+        if (!canPost(context)) return
+        NotificationManagerCompat.from(context).notify(id, notification)
+    }
+}

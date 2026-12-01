@@ -23,6 +23,14 @@
     <string name="today">Dziś</string>
     <string name="back_to_today">Wróć do dziś</string>
     <string name="no_lessons_this_day">Brak lekcji tego dnia</string>
+    <string name="no_lessons_this_week">Brak lekcji w tym tygodniu (Librus podaje plan na bieżący i następny tydzień)</string>
+    <string name="mode_day">Dzień</string>
+    <string name="mode_week">Tydzień</string>
+    <string name="this_week">Ten tydzień</string>
+    <string name="week">Tydzień</string>
+    <string name="previous_week">Poprzedni tydzień</string>
+    <string name="next_week">Następny tydzień</string>
+    <string name="back_to_this_week">Wróć do bieżącego tygodnia</string>
     <string name="previous_day">Poprzedni dzień</string>
     <string name="next_day">Następny dzień</string>
 
@@ -56,6 +64,29 @@
     <string name="logout">Wyloguj</string>
     <string name="sample_plan_hint">Przykładowy plan · zaloguj się do Librusa</string>
     <string name="sync_failed_short">Błąd synchronizacji · ostatni plan zostaje</string>
+
+    <string name="settings">Ustawienia</string>
+    <string name="settings_title">Powiadomienia</string>
+    <string name="setting_changes">Zmiany w planie</string>
+    <string name="setting_changes_description">Gdy po synchronizacji z Librusem pojawi się zastępstwo, odwołana lekcja albo zmiana sali.</string>
+    <string name="setting_reminders">Przypomnienie przed lekcją</string>
+    <string name="setting_reminders_description">Np. „Fizyka · sala 104, początek o 9:50”.</string>
+    <string name="minutes_before">%1$d min</string>
+    <string name="reminders_may_be_late">Bez zgody na alarmy przypomnienia mogą przychodzić z opóźnieniem.</string>
+    <string name="setting_live">Lekcja na żywo</string>
+    <string name="setting_live_description">Stałe powiadomienie z odliczaniem do dzwonka w czasie lekcji i na przerwach, widoczne też na ekranie blokady.</string>
+    <string name="notifications_blocked">Powiadomienia dla Planu Lekcji są wyłączone w ustawieniach telefonu.</string>
+    <string name="open_settings">Otwórz ustawienia</string>
+
+    <string name="channel_changes">Zmiany w planie</string>
+    <string name="channel_changes_description">Zastępstwa, odwołane lekcje i zmiany sal wykryte po synchronizacji z Librusem</string>
+    <string name="channel_reminders">Przypomnienia przed lekcją</string>
+    <string name="channel_reminders_description">Kilka minut przed lekcją: przedmiot i sala</string>
+    <string name="channel_live">Lekcja na żywo</string>
+    <string name="channel_live_description">Stałe powiadomienie z odliczaniem do dzwonka w czasie lekcji</string>
+    <string name="live_until">do %1$s</string>
+    <string name="live_break">Przerwa → %1$s</string>
+    <string name="live_starts">początek o %1$s</string>
 
     <string name="error_wrong_credentials">Nieprawidłowy e-mail lub hasło.</string>
     <string name="error_captcha">Librus poprosił o potwierdzenie, że nie jesteś robotem. Zaloguj się raz na portal.librus.pl w przeglądarce i spróbuj ponownie.</string>
