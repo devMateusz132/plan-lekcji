@@ -13,7 +13,7 @@ Test widgetów bez czekania do rana (tylko wersja debug) — krótkie lekcje zac
 adb shell am broadcast -a pl.planlekcji.debug.DEMO -n pl.planlekcji/.debug.DemoReceiver
 adb shell am broadcast -a pl.planlekcji.debug.RESET -n pl.planlekcji/.debug.DemoReceiver
 ```
-- [ ] Krok 3: logowanie i synchronizacja z Librusem
+- [x] Krok 3: logowanie i synchronizacja z Librusem (konto Librus → konto ucznia → plan na bieżący i następny tydzień; sprawdzone na prawdziwym koncie)
 - [ ] Krok 4: zastępstwa, powiadomienia, widok tygodnia, kafelek w szybkich ustawieniach
 - [ ] Krok 5: podpisany APK do rozesłania klasie
 
@@ -34,7 +34,16 @@ Testy logiki (bez emulatora):
 - `app/src/main/java/pl/planlekcji/domain/`: model lekcji, `ScheduleCalculator` (stan „teraz”), formatowanie czasu, przykładowy plan
 - `app/src/main/java/pl/planlekcji/data/`: Room (lekcje), `ScheduleRepository`
 - `app/src/main/java/pl/planlekcji/ui/`: ekran „Dziś” w Jetpack Compose
+- `app/src/main/java/pl/planlekcji/librus/`: klient Librusa (`LibrusClient`), parsowanie odpowiedzi (`LibrusParser`, `PortalHtml`), zaszyfrowana sesja (`SessionStore`), synchronizacja (`LibrusSync`)
+- `app/src/main/java/pl/planlekcji/sync/`: synchronizacja w tle (WorkManager, co ~6 h)
 - `app/src/main/java/pl/planlekcji/widget/`: widgety (Jetpack Glance), alarm na najbliższy dzwonek (`BellAlarm`), odświeżanie (`WidgetRefresher`, `RefreshReceiver`)
+
+## Librus
+
+Librus nie ma publicznego API — aplikacja loguje się tak jak oficjalna aplikacja mobilna (sposób podpatrzony w otwartej aplikacji Szkolny.eu), więc zmiana po stronie Librusa może zepsuć synchronizację. Wtedy zostaje ostatnio pobrany plan, a aplikacja pokazuje błąd.
+
+- Hasło trafia tylko do Librusa i nie jest zapisywane; przechowywany jest token sesji zaszyfrowany kluczem z Android Keystore. Kopia zapasowa aplikacji jest wyłączona.
+- W wersji debug kroki logowania trafiają do logu (`adb logcat -s Librus`): tylko adresy i kody odpowiedzi, bez e-maila, hasła i tokenów.
 
 ## Jak widget nadąża za czasem
 

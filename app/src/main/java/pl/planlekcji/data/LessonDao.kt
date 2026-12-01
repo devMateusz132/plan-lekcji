@@ -21,6 +21,9 @@ abstract class LessonDao {
     @Query("DELETE FROM lessons WHERE epochDay BETWEEN :fromDay AND :toDay")
     abstract suspend fun deleteRange(fromDay: Long, toDay: Long)
 
+    @Query("DELETE FROM lessons")
+    abstract suspend fun deleteAll()
+
     @Insert
     abstract suspend fun insertAll(lessons: List<LessonEntity>)
 

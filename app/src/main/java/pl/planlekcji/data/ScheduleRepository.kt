@@ -20,6 +20,8 @@ class ScheduleRepository(private val dao: LessonDao) {
     suspend fun replaceLessons(from: LocalDate, to: LocalDate, lessons: List<Lesson>) =
         dao.replaceRange(from.toEpochDay(), to.toEpochDay(), lessons.map(LessonEntity::from))
 
+    suspend fun clearAll() = dao.deleteAll()
+
     /**
      * Tymczasowo (do czasu logowania do Librusa): jeśli w bieżącym i następnym tygodniu
      * nie ma żadnych lekcji, wstawia przykładowy plan, żeby było co pokazać.

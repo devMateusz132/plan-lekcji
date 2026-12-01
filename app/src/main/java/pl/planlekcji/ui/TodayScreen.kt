@@ -17,6 +17,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AccountCircle
+import pl.planlekcji.PlanLekcjiApp
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -53,9 +55,17 @@ import java.time.Duration
 import java.time.LocalDateTime
 
 @Composable
-fun TodayRoute(viewModel: TodayViewModel = viewModel(factory = TodayViewModel.Factory)) {
+fun TodayRoute(onOpenAccount: () -> Unit, viewModel: TodayViewModel = viewModel(factory = TodayViewModel.Factory)) {
     val ui by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val app = context.applicationContext as PlanLekcjiApp
+    val session by app.sessionStore.session.collectAsStateWithLifecycle()
+    val syncStatus by app.syncStatus.status.collectAsStateWithLifecycle()
+    val sourceText = when {
+        session == null -> stringResource(R.string.sample_plan_hint)
+        syncStatus.error != null && !syncStatus.running -> stringResource(R.string.sync_failed_short)
+        else -> syncStatusText(syncStatus)
+    }
 
     // Po każdym powrocie do aplikacji sprawdzamy, czy widget potrzebuje zgody na dokładne alarmy.
     var resumeCount by remember { mutableIntStateOf(0) }
@@ -69,6 +79,9 @@ fun TodayRoute(viewModel: TodayViewModel = viewModel(factory = TodayViewModel.Fa
 
     TodayScreen(
         ui = ui,
+        sourceText = sourceText,
+        sourceIsError = session != null && syncStatus.error != null && !syncStatus.running,
+        onOpenAccount = onOpenAccount,
         showExactAlarmHint = needsExactAlarm,
         onGrantExactAlarm = {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -86,6 +99,9 @@ fun TodayRoute(viewModel: TodayViewModel = viewModel(factory = TodayViewModel.Fa
 @Composable
 fun TodayScreen(
     ui: TodayUiState,
+    sourceText: String,
+    sourceIsError: Boolean,
+    onOpenAccount: () -> Unit,
     showExactAlarmHint: Boolean,
     onGrantExactAlarm: () -> Unit,
     onPreviousDay: () -> Unit,
@@ -107,6 +123,7 @@ fun TodayScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            item { SourceBar(sourceText, sourceIsError, onOpenAccount) }
             if (showExactAlarmHint) {
                 item { ExactAlarmHint(onGrantExactAlarm) }
             }
@@ -129,6 +146,22 @@ fun TodayScreen(
                     isUpcoming = lesson == upcoming,
                 )
             }
+        }
+    }
+}
+
+/** Skąd jest plan (przykładowy / Librus + czas synchronizacji) i wejście do konta. */
+@Composable
+private fun SourceBar(text: String, isError: Boolean, onOpenAccount: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        IconButton(onClick = onOpenAccount) {
+            Icon(Icons.Filled.AccountCircle, contentDescription = stringResource(R.string.account))
         }
     }
 }

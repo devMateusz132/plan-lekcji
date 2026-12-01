@@ -38,4 +38,32 @@
     <string name="exact_alarm_title">Widget może się spóźniać</string>
     <string name="exact_alarm_text">Pozwól na alarmy i przypomnienia, żeby widget zmieniał lekcję równo z dzwonkiem.</string>
     <string name="exact_alarm_button">Zezwól</string>
+
+    <string name="back">Wstecz</string>
+    <string name="account">Konto Librus</string>
+    <string name="account_title">Konto Librus</string>
+    <string name="login_intro">Zaloguj się kontem Librus (adres e-mail) — tym samym, którego używasz w aplikacji Librus. Plan lekcji, zastępstwa i odwołane lekcje pobiorą się automatycznie.</string>
+    <string name="login_email">E-mail</string>
+    <string name="login_password">Hasło</string>
+    <string name="login_button">Zaloguj</string>
+    <string name="login_privacy">Hasło trafia tylko do Librusa i nie jest zapisywane w telefonie. Aplikacja przechowuje jedynie zaszyfrowany token sesji.</string>
+    <string name="choose_account">Wybierz ucznia</string>
+    <string name="logged_in_as">Zalogowano</string>
+    <string name="sync_now">Synchronizuj teraz</string>
+    <string name="syncing">Synchronizacja…</string>
+    <string name="synced_at">Zsynchronizowano: %1$s</string>
+    <string name="never_synced">Jeszcze nie zsynchronizowano</string>
+    <string name="logout">Wyloguj</string>
+    <string name="sample_plan_hint">Przykładowy plan · zaloguj się do Librusa</string>
+    <string name="sync_failed_short">Błąd synchronizacji · ostatni plan zostaje</string>
+
+    <string name="error_wrong_credentials">Nieprawidłowy e-mail lub hasło.</string>
+    <string name="error_captcha">Librus poprosił o potwierdzenie, że nie jesteś robotem. Zaloguj się raz na portal.librus.pl w przeglądarce i spróbuj ponownie.</string>
+    <string name="error_maintenance">Librus ma przerwę techniczną. Spróbuj później.</string>
+    <string name="error_session_expired">Sesja Librusa wygasła — zaloguj się ponownie.</string>
+    <string name="error_account_disconnected">Konto ucznia jest odłączone od konta Librus. Połącz je w aplikacji Librus albo na portal.librus.pl.</string>
+    <string name="error_no_accounts">Do tego konta Librus nie jest podłączone żadne konto ucznia.</string>
+    <string name="error_timetable_not_public">Szkoła nie udostępnia planu lekcji w Librusie.</string>
+    <string name="error_network">Brak połączenia z internetem.</string>
+    <string name="error_unexpected">Librus odpowiedział w nieoczekiwany sposób. Spróbuj później.</string>
 </resources>

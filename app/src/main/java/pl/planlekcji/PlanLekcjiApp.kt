@@ -1,12 +1,17 @@
 package pl.planlekcji
 
 import android.app.Application
+import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import pl.planlekcji.data.AppDatabase
 import pl.planlekcji.data.ScheduleRepository
+import pl.planlekcji.librus.LibrusClient
+import pl.planlekcji.librus.LibrusSync
+import pl.planlekcji.librus.SessionStore
+import pl.planlekcji.librus.SyncStatusStore
 import pl.planlekcji.widget.WidgetRefresher
 import java.time.LocalDate
 
@@ -15,12 +20,19 @@ class PlanLekcjiApp : Application() {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val database: AppDatabase by lazy { AppDatabase.create(this) }
     val repository: ScheduleRepository by lazy { ScheduleRepository(database.lessonDao()) }
+    val sessionStore: SessionStore by lazy { SessionStore(this) }
+    val syncStatus: SyncStatusStore by lazy { SyncStatusStore(this) }
+    val librusSync: LibrusSync by lazy {
+        // W wersji debug logujemy kroki logowania (adresy i kody odpowiedzi, bez danych konta).
+        val client = LibrusClient(log = { if (BuildConfig.DEBUG) Log.d("Librus", it) })
+        LibrusSync(this, client, sessionStore, syncStatus, repository)
+    }
 
     override fun onCreate() {
         super.onCreate()
         appScope.launch {
-            // Tymczasowo, do czasu logowania do Librusa.
-            if (repository.ensureSampleData(LocalDate.now())) {
+            // Przykładowy plan tylko bez zalogowanego konta Librus.
+            if (sessionStore.session.value == null && repository.ensureSampleData(LocalDate.now())) {
                 WidgetRefresher.refresh(this@PlanLekcjiApp)
             }
         }
