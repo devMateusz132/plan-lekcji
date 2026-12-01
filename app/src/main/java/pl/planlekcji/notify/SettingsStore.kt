@@ -49,6 +49,15 @@ class SettingsStore(context: Context) {
         themeState.value = theme
     }
 
+    /** Zakładka „Tydzień” obraca ekran do poziomu (więcej miejsca na tabelę). */
+    private val weekLandscapeState = MutableStateFlow(prefs.getBoolean(KEY_WEEK_LANDSCAPE, true))
+    val weekLandscape: StateFlow<Boolean> = weekLandscapeState.asStateFlow()
+
+    fun setWeekLandscape(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_WEEK_LANDSCAPE, enabled).apply()
+        weekLandscapeState.value = enabled
+    }
+
     /** Czy już raz pytaliśmy o zgodę na powiadomienia (żeby nie męczyć przy każdym otwarciu). */
     var permissionAsked: Boolean
         get() = prefs.getBoolean(KEY_PERMISSION_ASKED, false)
@@ -61,6 +70,7 @@ class SettingsStore(context: Context) {
         const val KEY_LIVE = "notify_live"
         const val KEY_PERMISSION_ASKED = "permission_asked"
         const val KEY_THEME = "theme"
+        const val KEY_WEEK_LANDSCAPE = "week_landscape"
     }
 }
 

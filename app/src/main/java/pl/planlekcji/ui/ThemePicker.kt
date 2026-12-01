@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,6 +42,19 @@ fun ThemePicker() {
         ThemeOption(AppTheme.SYSTEM, R.string.theme_system, Color(0xFF2B2C31), Color(0xFF8E93A6), current, Modifier.weight(1f)) { app.settings.setTheme(it) }
         ThemeOption(AppTheme.NAVY_CORAL, R.string.theme_navy_coral, Color(0xFFF6F6FB), Color(0xFF1F2A5C), current, Modifier.weight(1f)) { app.settings.setTheme(it) }
         ThemeOption(AppTheme.AMOLED, R.string.theme_amoled, Color.Black, Color(0xFFF0997B), current, Modifier.weight(1f)) { app.settings.setTheme(it) }
+    }
+
+    val weekLandscape by app.settings.weekLandscape.collectAsStateWithLifecycle()
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(stringResource(R.string.setting_week_landscape), style = MaterialTheme.typography.titleMedium)
+            Text(
+                stringResource(R.string.setting_week_landscape_description),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = weekLandscape, onCheckedChange = app.settings::setWeekLandscape)
     }
 }
 

@@ -10,6 +10,25 @@ import androidx.activity.SystemBarStyle
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.DisposableEffect
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import pl.planlekcji.ui.theme.isAppInDarkTheme
 import androidx.compose.material.icons.Icons
@@ -54,6 +73,18 @@ class MainActivity : ComponentActivity() {
             PlanLekcjiTheme(theme = theme) {
                 var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
                 var showAccount by rememberSaveable { mutableStateOf(false) }
+                val weekLandscape by app.settings.weekLandscape.collectAsStateWithLifecycle()
+
+                // Tydzień obraca ekran do poziomu; pozostałe ekrany wracają do ustawienia telefonu.
+                val wantLandscape = tab == Tab.WEEK && weekLandscape && !showAccount
+                DisposableEffect(wantLandscape) {
+                    requestedOrientation = if (wantLandscape) {
+                        ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    } else {
+                        ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                    }
+                    onDispose { }
+                }
 
                 if (showAccount) {
                     BackHandler { showAccount = false }
@@ -62,20 +93,7 @@ class MainActivity : ComponentActivity() {
                 }
                 if (tab != Tab.TODAY) BackHandler { tab = Tab.TODAY }
 
-                Scaffold(
-                    bottomBar = {
-                        NavigationBar {
-                            Tab.entries.forEach { item ->
-                                NavigationBarItem(
-                                    selected = tab == item,
-                                    onClick = { tab = item },
-                                    icon = { Icon(item.icon, contentDescription = null) },
-                                    label = { Text(stringResource(item.label)) },
-                                )
-                            }
-                        }
-                    },
-                ) { padding ->
+                val content: @Composable (PaddingValues) -> Unit = { padding ->
                     // Zmiana zakładki: krótkie przenikanie zamiast twardego przeskoku.
                     Crossfade(targetState = tab, animationSpec = tween(220), label = "tab") { current ->
                         when (current) {
@@ -88,6 +106,51 @@ class MainActivity : ComponentActivity() {
                             Tab.SETTINGS -> SettingsRoute(contentPadding = padding, onOpenAccount = { showAccount = true })
                         }
                     }
+                }
+
+                if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+                    // Poziomo: nawigacja z boku, cała wysokość ekranu dla planu.
+                    Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
+                        Row {
+                            NavigationRail(
+                                windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start),
+                            ) {
+                                Spacer(Modifier.weight(1f))
+                                Tab.entries.forEach { item ->
+                                    NavigationRailItem(
+                                        selected = tab == item,
+                                        onClick = { tab = item },
+                                        icon = { Icon(item.icon, contentDescription = null) },
+                                        label = { Text(stringResource(item.label)) },
+                                    )
+                                }
+                                Spacer(Modifier.weight(1f))
+                            }
+                            Box(modifier = Modifier.weight(1f)) {
+                                content(
+                                    WindowInsets.safeDrawing
+                                        .only(WindowInsetsSides.Top + WindowInsetsSides.End + WindowInsetsSides.Bottom)
+                                        .asPaddingValues(),
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Scaffold(
+                        bottomBar = {
+                            NavigationBar {
+                                Tab.entries.forEach { item ->
+                                    NavigationBarItem(
+                                        selected = tab == item,
+                                        onClick = { tab = item },
+                                        icon = { Icon(item.icon, contentDescription = null) },
+                                        label = { Text(stringResource(item.label)) },
+                                    )
+                                }
+                            }
+                        },
+                        content = content,
+                    )
                 }
             }
         }

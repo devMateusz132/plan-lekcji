@@ -44,6 +44,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.ui.platform.LocalContext
+import android.content.res.Configuration
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -152,23 +156,16 @@ fun TodayScreen(
     val week = ui.mode == ViewMode.WEEK
     val direction = LocalLayoutDirection.current
 
+    if (week && LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+        LandscapeWeek(ui, contentPadding, chip, current, onOpenAccount, onOpenDay, onPrevious, onNext, onToday)
+        return
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             // Przesunięcie palcem w bok: następny / poprzedni dzień (w widoku tygodnia — tydzień).
-            .pointerInput(Unit) {
-                var total = 0f
-                detectHorizontalDragGestures(
-                    onDragStart = { total = 0f },
-                    onDragEnd = {
-                        when {
-                            total < -SWIPE_THRESHOLD -> onNext()
-                            total > SWIPE_THRESHOLD -> onPrevious()
-                        }
-                    },
-                    onHorizontalDrag = { _, amount -> total += amount },
-                )
-            },
+            .swipeNavigation(onPrevious, onNext),
         contentPadding = PaddingValues(
             start = contentPadding.calculateStartPadding(direction) + 16.dp,
             end = contentPadding.calculateEndPadding(direction) + 16.dp,
@@ -236,6 +233,88 @@ fun TodayScreen(
 
 private const val SWIPE_THRESHOLD = 120f
 
+/** Przesunięcie palcem w bok: następny / poprzedni dzień albo tydzień. */
+private fun Modifier.swipeNavigation(onPrevious: () -> Unit, onNext: () -> Unit): Modifier =
+    pointerInput(Unit) {
+        var total = 0f
+        detectHorizontalDragGestures(
+            onDragStart = { total = 0f },
+            onDragEnd = {
+                when {
+                    total < -SWIPE_THRESHOLD -> onNext()
+                    total > SWIPE_THRESHOLD -> onPrevious()
+                }
+            },
+            onHorizontalDrag = { _, amount -> total += amount },
+        )
+    }
+
+/**
+ * Tydzień w poziomie: jeden wiersz nagłówka (strzałki, zakres dat, status) i tabela
+ * na całą resztę ekranu, bez przewijania.
+ */
+@Composable
+private fun LandscapeWeek(
+    ui: TodayUiState,
+    contentPadding: PaddingValues,
+    chip: SyncChip,
+    current: pl.planlekcji.domain.Lesson?,
+    onOpenAccount: () -> Unit,
+    onOpenDay: (LocalDate) -> Unit,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onToday: () -> Unit,
+) {
+    val direction = LocalLayoutDirection.current
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(
+                start = contentPadding.calculateStartPadding(direction) + 8.dp,
+                end = contentPadding.calculateEndPadding(direction) + 12.dp,
+                top = contentPadding.calculateTopPadding(),
+                bottom = contentPadding.calculateBottomPadding() + 2.dp,
+            )
+            .swipeNavigation(onPrevious, onNext),
+    ) {
+        // Niski pasek nagłówka (40 dp) — każdy piksel wysokości idzie na tabelę.
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(40.dp)) {
+            IconButton(onClick = onPrevious) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.previous_week))
+            }
+            Text(
+                stringResource(if (ui.isCurrentWeek) R.string.this_week else R.string.week),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                "  ${TimeFormat.dayAndMonth(ui.weekStart)} – ${TimeFormat.dayAndMonth(ui.weekStart.plusDays(6))}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            IconButton(onClick = onNext) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.next_week))
+            }
+            if (!ui.isCurrentWeek) {
+                TextButton(onClick = onToday) { Text(stringResource(R.string.back_to_this_week)) }
+            }
+            Spacer(Modifier.weight(1f))
+            ChipButton(chip, onOpenAccount)
+        }
+        if (ui.lessonsOfSelectedWeek.isEmpty()) {
+            EmptyText(stringResource(R.string.no_lessons_this_week))
+        } else {
+            WeekGridLandscape(
+                weekStart = ui.weekStart,
+                lessons = ui.lessonsOfSelectedWeek,
+                today = ui.now.toLocalDate(),
+                currentLesson = current,
+                onOpenDay = onOpenDay,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
 /** Status synchronizacji jako mały „chip” w nagłówku (dotknięcie otwiera konto Librus). */
 data class SyncChip(val text: String, val tone: Tone) {
     enum class Tone { OK, NEUTRAL, ERROR }
@@ -256,15 +335,20 @@ private fun ScreenHeader(ui: TodayUiState, chip: SyncChip, onOpenAccount: () -> 
                 style = MaterialTheme.typography.headlineMedium,
             )
         }
-        val colors = MaterialTheme.colorScheme
-        val (container, content) = when (chip.tone) {
-            SyncChip.Tone.OK -> colors.secondaryContainer to colors.onSecondaryContainer
-            SyncChip.Tone.NEUTRAL -> colors.surfaceContainerHigh to colors.onSurfaceVariant
-            SyncChip.Tone.ERROR -> colors.errorContainer to colors.onErrorContainer
-        }
-        Surface(onClick = onOpenAccount, color = container, contentColor = content, shape = MaterialTheme.shapes.extraLarge) {
-            Text(chip.text, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
-        }
+        ChipButton(chip, onOpenAccount)
+    }
+}
+
+@Composable
+private fun ChipButton(chip: SyncChip, onOpenAccount: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val (container, content) = when (chip.tone) {
+        SyncChip.Tone.OK -> colors.secondaryContainer to colors.onSecondaryContainer
+        SyncChip.Tone.NEUTRAL -> colors.surfaceContainerHigh to colors.onSurfaceVariant
+        SyncChip.Tone.ERROR -> colors.errorContainer to colors.onErrorContainer
+    }
+    Surface(onClick = onOpenAccount, color = container, contentColor = content, shape = MaterialTheme.shapes.extraLarge) {
+        Text(chip.text, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
     }
 }
 

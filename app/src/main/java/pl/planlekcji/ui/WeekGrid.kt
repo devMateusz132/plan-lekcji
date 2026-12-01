@@ -1,7 +1,13 @@
 package pl.planlekcji.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.RoundedCornerShape
 import pl.planlekcji.ui.theme.LocalAmoled
 import pl.planlekcji.ui.theme.subjectColor
@@ -118,8 +124,143 @@ fun WeekGrid(
     }
 }
 
+/**
+ * Tydzień w poziomie: tabela wypełnia cały ekran. Wysokość wiersza dopasowuje się tak,
+ * żeby wszystkie lekcje zmieściły się bez przewijania (przy bardzo długim dniu — przewijanie).
+ * Pełne nazwy przedmiotów, godziny lekcji w lewej kolumnie, dzisiejsza kolumna lekko podświetlona.
+ */
 @Composable
-private fun WeekCell(lesson: Lesson, isCurrent: Boolean, onClick: () -> Unit) {
+fun WeekGridLandscape(
+    weekStart: LocalDate,
+    lessons: List<Lesson>,
+    today: LocalDate,
+    currentLesson: Lesson?,
+    onOpenDay: (LocalDate) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val days = (0L..6L).map { weekStart.plusDays(it) }.filter { date ->
+        date.dayOfWeek !in setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY) || lessons.any { it.date == date }
+    }
+    val numbers = lessons.map { it.number }.distinct().sorted()
+    val colors = MaterialTheme.colorScheme
+    val todayTint = colors.primary.copy(alpha = 0.07f)
+
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        // Na telefonie w poziomie wysokości jest mało (8–9 lekcji na ~280 dp), więc wszystko jest ciasne:
+        // niski nagłówek dni, wiersze od 24 dp, nazwy w dwóch liniach mniejszą czcionką.
+        val headerHeight = 22.dp
+        val gap = 2.dp
+        val fitted = (maxHeight - headerHeight - gap * numbers.size) / numbers.size.coerceAtLeast(1)
+        val rowHeight = fitted.coerceIn(24.dp, 76.dp)
+        val scrollable = fitted < 24.dp
+        val roomy = rowHeight >= 46.dp
+        val nameLines = if (rowHeight >= 27.dp) 2 else 1
+        val stackedNumber = rowHeight >= 34.dp
+
+        Column(
+            verticalArrangement = Arrangement.spacedBy(gap),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+        ) {
+            Row(modifier = Modifier.fillMaxWidth().height(headerHeight)) {
+                Box(Modifier.width(landscapeNumberColumn))
+                days.forEach { date ->
+                    val isToday = date == today
+                    Row(
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .background(if (isToday) todayTint else Color.Transparent, RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp))
+                            .clickable { onOpenDay(date) },
+                    ) {
+                        Text(
+                            "${TimeFormat.dayName(date.dayOfWeek)} ",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (isToday) colors.primary else colors.onSurfaceVariant,
+                            fontWeight = if (isToday) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1,
+                        )
+                        Text(
+                            date.dayOfMonth.toString(),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (isToday) colors.primary else colors.onSurface,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+
+            numbers.forEach { number ->
+                Row(modifier = Modifier.fillMaxWidth().height(rowHeight)) {
+                    val sample = lessons.firstOrNull { it.number == number }
+                    val time = sample?.let {
+                        if (roomy) "${TimeFormat.time(it.start)}–${TimeFormat.time(it.end)}" else TimeFormat.time(it.start)
+                    }
+                    if (stackedNumber) {
+                        Column(
+                            horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.Center,
+                            modifier = Modifier.width(landscapeNumberColumn).fillMaxHeight().padding(end = 8.dp),
+                        ) {
+                            Text(number.toString(), style = MaterialTheme.typography.titleSmall, color = colors.primary)
+                            time?.let { Text(it, fontSize = 10.sp, lineHeight = 12.sp, color = colors.onSurfaceVariant, maxLines = 1) }
+                        }
+                    } else {
+                        // Niski wiersz: numer i godzina obok siebie.
+                        Row(
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.width(landscapeNumberColumn).fillMaxHeight().padding(end = 8.dp),
+                        ) {
+                            time?.let { Text("$it ", fontSize = 10.sp, color = colors.onSurfaceVariant, maxLines = 1) }
+                            Text(number.toString(), style = MaterialTheme.typography.titleSmall, color = colors.primary)
+                        }
+                    }
+                    days.forEach { date ->
+                        val entries = lessons.filter { it.date == date && it.number == number }
+                        val main = entries.firstOrNull { !it.isCanceled } ?: entries.firstOrNull()
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .background(if (date == today) todayTint else Color.Transparent)
+                                .padding(horizontal = 2.dp, vertical = 1.dp),
+                        ) {
+                            if (main != null) {
+                                WeekCell(
+                                    main,
+                                    isCurrent = main == currentLesson,
+                                    fullName = true,
+                                    roomy = roomy,
+                                    fillHeight = true,
+                                    nameLines = nameLines,
+                                ) {
+                                    onOpenDay(date)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val landscapeNumberColumn = 64.dp
+
+@Composable
+private fun WeekCell(
+    lesson: Lesson,
+    isCurrent: Boolean,
+    fullName: Boolean = false,
+    roomy: Boolean = true,
+    fillHeight: Boolean = false,
+    nameLines: Int = 2,
+    onClick: () -> Unit,
+) {
     // Kolor przedmiotu (ten sam co na osi dnia i widgetach); odwołane szare, bieżąca z obramowaniem.
     val subject = subjectColor(lesson.subject, canceled = lesson.isCanceled)
     val content = subject.onContainer
@@ -135,20 +276,45 @@ private fun WeekCell(lesson: Lesson, isCurrent: Boolean, onClick: () -> Unit) {
             LocalAmoled.current -> BorderStroke(1.dp, subject.accent.copy(alpha = 0.55f))
             else -> null
         },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().then(if (fillHeight) Modifier.fillMaxHeight() else Modifier),
     ) {
-        Column(modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp)) {
-            Text(
-                text = SubjectNames.short(lesson.subject),
-                fontSize = 11.sp,
-                lineHeight = 13.sp,
-                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                textDecoration = if (lesson.isCanceled) TextDecoration.LineThrough else null,
-            )
-            lesson.room?.let {
-                Text(it, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = content.copy(alpha = 0.75f))
+        val name = if (fullName) lesson.subject else SubjectNames.short(lesson.subject)
+        val decoration = if (lesson.isCanceled) TextDecoration.LineThrough else null
+        val weight = if (isCurrent) FontWeight.Bold else FontWeight.Medium
+        if (fullName && !roomy) {
+            // Niski wiersz w poziomie: nazwa w 1–2 liniach mniejszą czcionką, sala z prawej.
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp)) {
+                Text(
+                    name,
+                    fontSize = 11.sp,
+                    lineHeight = 12.sp,
+                    fontWeight = weight,
+                    maxLines = nameLines,
+                    overflow = TextOverflow.Ellipsis,
+                    textDecoration = decoration,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                lesson.room?.let {
+                    Text("  $it", fontSize = 10.sp, maxLines = 1, color = content.copy(alpha = 0.75f))
+                }
+            }
+        } else {
+            Column(
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier.padding(horizontal = if (fullName) 6.dp else 4.dp, vertical = 3.dp),
+            ) {
+                Text(
+                    text = name,
+                    fontSize = if (fullName) 12.sp else 11.sp,
+                    lineHeight = if (fullName) 14.sp else 13.sp,
+                    fontWeight = weight,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    textDecoration = decoration,
+                )
+                lesson.room?.let {
+                    Text(it, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = content.copy(alpha = 0.75f))
+                }
             }
         }
     }
