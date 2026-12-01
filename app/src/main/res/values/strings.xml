@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Plan Lekcji</string>
+
+    <string name="now_label">Teraz</string>
+    <string name="break_label">Przerwa</string>
+    <string name="before_school_label">Przed lekcjami</string>
+    <string name="no_more_today_label">Koniec lekcji na dziś</string>
+    <string name="nothing_planned">Brak zaplanowanych lekcji</string>
+    <string name="loading">Wczytywanie…</string>
+
+    <string name="ends_in">Koniec za %1$s</string>
+    <string name="starts_in">Za %1$s</string>
+    <string name="next_lesson">Następnie: %1$s</string>
+    <string name="last_lesson">To ostatnia lekcja dzisiaj</string>
+    <string name="next_school_day">Następna lekcja: %1$s, %2$s</string>
+    <string name="tomorrow">jutro</string>
+    <string name="room">sala %1$s</string>
+
+    <string name="canceled">odwołana</string>
+    <string name="substitution">zastępstwo</string>
+
+    <string name="today">Dziś</string>
+    <string name="back_to_today">Wróć do dziś</string>
+    <string name="no_lessons_this_day">Brak lekcji tego dnia</string>
+    <string name="previous_day">Poprzedni dzień</string>
+    <string name="next_day">Następny dzień</string>
+
+    <string name="now_widget_name">Teraz</string>
+    <string name="now_widget_description">Bieżąca lekcja i odliczanie do dzwonka</string>
+    <string name="day_widget_name">Lekcje dnia</string>
+    <string name="day_widget_description">Lista dzisiejszych lekcji</string>
+    <string name="widget_ends_in">Koniec za</string>
+    <string name="widget_starts_in">Za</string>
+    <string name="widget_then">Potem: %1$s</string>
+    <string name="next_label">następna</string>
+
+    <string name="exact_alarm_title">Widget może się spóźniać</string>
+    <string name="exact_alarm_text">Pozwól na alarmy i przypomnienia, żeby widget zmieniał lekcję równo z dzwonkiem.</string>
+    <string name="exact_alarm_button">Zezwól</string>
+</resources>
