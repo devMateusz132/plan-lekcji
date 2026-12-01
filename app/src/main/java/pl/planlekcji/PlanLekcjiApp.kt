@@ -14,6 +14,7 @@ import pl.planlekcji.librus.SessionStore
 import pl.planlekcji.librus.SyncStatusStore
 import pl.planlekcji.notify.Notifications
 import pl.planlekcji.notify.SettingsStore
+import pl.planlekcji.update.AppUpdater
 import pl.planlekcji.widget.WidgetRefresher
 import java.time.LocalDate
 
@@ -25,6 +26,7 @@ class PlanLekcjiApp : Application() {
     val sessionStore: SessionStore by lazy { SessionStore(this) }
     val syncStatus: SyncStatusStore by lazy { SyncStatusStore(this) }
     val settings: SettingsStore by lazy { SettingsStore(this) }
+    val updater: AppUpdater by lazy { AppUpdater(this) }
     val librusSync: LibrusSync by lazy {
         // W wersji debug logujemy kroki logowania (adresy i kody odpowiedzi, bez danych konta).
         val client = LibrusClient(log = { if (BuildConfig.DEBUG) Log.d("Librus", it) })

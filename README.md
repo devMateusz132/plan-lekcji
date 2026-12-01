@@ -1,56 +1,85 @@
 # Plan Lekcji
 
-Aplikacja na Androida do szybkiego sprawdzania planu lekcji: co jest teraz, ile zostało do dzwonka i co jest dalej. Docelowo z widgetem i synchronizacją z Librus Synergia.
+Aplikacja na Androida do błyskawicznego sprawdzania planu lekcji: **co jest teraz, ile zostało do dzwonka i co dalej** — na widgecie, w powiadomieniu i w aplikacji. Plan, zastępstwa i odwołane lekcje pobiera automatycznie z **Librus Synergia**.
 
-## Stan
+> Aplikacja nie jest związana z Librusem ani przez niego wspierana. Korzysta z tego samego, nieoficjalnego API co aplikacja mobilna Librusa, więc zmiana po stronie Librusa może czasowo zepsuć synchronizację (ostatnio pobrany plan zostaje w telefonie).
 
-- [x] Krok 1: logika „co jest teraz” (z testami), baza Room, przykładowy plan, ekran „Dziś”
-- [x] Krok 2: widgety „Teraz” i „Lekcje dnia” (odliczanie do dzwonka, odświeżanie na granicach lekcji). Sprawdzone na telefonie z HyperOS (Android 16): przełączanie na dzwonku działa bez otwierania aplikacji.
+## Funkcje
 
-Test widgetów bez czekania do rana (tylko wersja debug) — krótkie lekcje zaczynające się teraz, i powrót do przykładowego planu:
+- **Widget „Teraz”**: bieżąca lekcja, sala, odliczanie do dzwonka i następna lekcja; na przerwie — co i gdzie za chwilę.
+- **Widget „Lekcje dnia”**: lista lekcji z podświetloną bieżącą, odwołane przekreślone, zastępstwa oznaczone.
+- **Widok dnia i tygodnia** w aplikacji.
+- **Synchronizacja z Librusem**: bieżący i następny tydzień, co ~6 godzin w tle i przy otwarciu aplikacji.
+- **Powiadomienia**: o zmianach w planie (zastępstwo, odwołana lekcja, zmiana sali), przypomnienie kilka minut przed lekcją, „lekcja na żywo” z odliczaniem na ekranie blokady.
+- **Aktualizacje z GitHuba**: aplikacja sama sprawdza, czy jest nowa wersja, i instaluje ją po potwierdzeniu.
+
+Widgety przełączają się równo z dzwonkiem bez zużywania baterii: odliczanie robi systemowy zegar, a aplikacja budzi się tylko na dzwonek.
+
+## Instalacja
+
+1. Pobierz plik `plan-lekcji-X.Y.Z.apk` z [najnowszego wydania](../../releases/latest) na telefonie.
+2. Otwórz go i zezwól przeglądarce (lub menedżerowi plików) na instalowanie aplikacji.
+3. W aplikacji dotknij ikony konta i zaloguj się **kontem Librus** (e-mail i hasło — te same co w aplikacji Librus).
+4. Dodaj widgety: przytrzymaj palec na ekranie głównym → Widżety → Plan Lekcji.
+
+Kolejne wersje aplikacja pobierze sama (Ustawienia → Aktualizacje). Przy pierwszej aktualizacji Android poprosi o jednorazową zgodę na instalowanie aplikacji przez Plan Lekcji.
+
+## Prywatność
+
+- Hasło trafia **tylko do Librusa** i nie jest zapisywane w telefonie. Aplikacja przechowuje jedynie token sesji, zaszyfrowany kluczem z Android Keystore; kopia zapasowa aplikacji jest wyłączona.
+- Aplikacja łączy się wyłącznie z serwerami Librusa (plan) i GitHuba (sprawdzanie aktualizacji). Nie ma reklam ani analityki.
+- Aktualizacje są podpisane tym samym kluczem co aplikacja — Android nie zainstaluje podrobionego pliku jako aktualizacji.
+
+## Dla programistów
+
+Kotlin, Jetpack Compose, Jetpack Glance (widgety), Room, WorkManager, OkHttp.
 
 ```
-adb shell am broadcast -a pl.planlekcji.debug.DEMO -n pl.planlekcji/.debug.DemoReceiver
-adb shell am broadcast -a pl.planlekcji.debug.RESET -n pl.planlekcji/.debug.DemoReceiver
-adb shell am broadcast -a pl.planlekcji.debug.NOTIFY_CHANGE -n pl.planlekcji/.debug.DemoReceiver
-adb shell am broadcast -a pl.planlekcji.debug.REMIND -n pl.planlekcji/.debug.DemoReceiver
-```
-- [x] Krok 3: logowanie i synchronizacja z Librusem (konto Librus → konto ucznia → plan na bieżący i następny tydzień; sprawdzone na prawdziwym koncie)
-- [x] Krok 4: powiadomienia (zmiany w planie po synchronizacji, przypomnienie przed lekcją, lekcja na żywo z odliczaniem) i widok tygodnia; sprawdzone na telefonie. Kafelek w szybkich ustawieniach — jeszcze nie.
-- [ ] Krok 5: podpisany APK do rozesłania klasie
-
-## Uruchomienie
-
-1. Zainstaluj [Android Studio](https://developer.android.com/studio) (zawiera Android SDK i emulator).
-2. Otwórz ten folder w Android Studio i poczekaj na synchronizację Gradle.
-3. Uruchom konfigurację `app` na emulatorze albo na telefonie z włączonym debugowaniem USB.
-
-Testy logiki (bez emulatora):
-
-```
-./gradlew test
+./gradlew testDebugUnitTest    # testy
+./gradlew assembleDebug        # wersja testowa (pl.planlekcji.debug, obok wydanej)
+./gradlew assembleRelease      # wersja do wydania (wymaga klucza podpisu)
 ```
 
-## Struktura
+Wersja debug ma osobny identyfikator (`pl.planlekcji.debug`), więc da się ją zainstalować obok wydanej. Aktualizacje z GitHuba są w niej wyłączone. Testy bez czekania na dzwonek (tylko debug):
 
-- `app/src/main/java/pl/planlekcji/domain/`: model lekcji, `ScheduleCalculator` (stan „teraz”), formatowanie czasu, przykładowy plan
-- `app/src/main/java/pl/planlekcji/data/`: Room (lekcje), `ScheduleRepository`
-- `app/src/main/java/pl/planlekcji/ui/`: ekran „Dziś” w Jetpack Compose
-- `app/src/main/java/pl/planlekcji/librus/`: klient Librusa (`LibrusClient`), parsowanie odpowiedzi (`LibrusParser`, `PortalHtml`), zaszyfrowana sesja (`SessionStore`), synchronizacja (`LibrusSync`)
-- `app/src/main/java/pl/planlekcji/sync/`: synchronizacja w tle (WorkManager, co ~6 h)
-- `app/src/main/java/pl/planlekcji/notify/`: powiadomienia (`Notifications`), przypomnienia przed lekcją (`LessonReminders`), ustawienia (`SettingsStore`); wykrywanie zmian to `domain/ScheduleDiff`
-- `app/src/main/java/pl/planlekcji/widget/`: widgety (Jetpack Glance), alarm na najbliższy dzwonek (`BellAlarm`), odświeżanie (`WidgetRefresher`, `RefreshReceiver`)
+```
+adb shell am broadcast -a pl.planlekcji.debug.DEMO -n pl.planlekcji.debug/pl.planlekcji.debug.DemoReceiver
+```
 
-## Librus
+| Akcja | Co robi |
+|---|---|
+| `DEMO` | krótkie lekcje na dziś zaczynające się teraz (odliczanie, dzwonki) |
+| `RESET` | z powrotem prawdziwy plan z Librusa (albo przykładowy bez logowania) |
+| `NOTIFY_CHANGE` | powiadomienie o udawanych zmianach w trzech najbliższych lekcjach |
+| `REMIND` | przypomnienie o najbliższej lekcji od razu |
 
-Librus nie ma publicznego API — aplikacja loguje się tak jak oficjalna aplikacja mobilna (sposób podpatrzony w otwartej aplikacji Szkolny.eu), więc zmiana po stronie Librusa może zepsuć synchronizację. Wtedy zostaje ostatnio pobrany plan, a aplikacja pokazuje błąd.
+Kroki logowania do Librusa trafiają w wersji debug do logu (`adb logcat -s Librus`) — tylko adresy i kody odpowiedzi, bez e-maila, hasła i tokenów.
 
-- Hasło trafia tylko do Librusa i nie jest zapisywane; przechowywany jest token sesji zaszyfrowany kluczem z Android Keystore. Kopia zapasowa aplikacji jest wyłączona.
-- W wersji debug kroki logowania trafiają do logu (`adb logcat -s Librus`): tylko adresy i kody odpowiedzi, bez e-maila, hasła i tokenów.
+### Struktura
 
-## Jak widget nadąża za czasem
+- `domain/` — model lekcji, `ScheduleCalculator` (stan „teraz”), `ScheduleDiff` (wykrywanie zmian), `ReminderPlanner`
+- `data/` — Room, `ScheduleRepository`
+- `librus/` — `LibrusClient` (logowanie i API), `LibrusParser`, `PortalHtml`, zaszyfrowana sesja, `LibrusSync`
+- `widget/` — widgety, alarm na najbliższy dzwonek, `WidgetRefresher` (jedno „tyknięcie” planu: widgety, powiadomienie na żywo, przypomnienia)
+- `notify/` — powiadomienia, przypomnienia, ustawienia
+- `sync/` — synchronizacja w tle (WorkManager)
+- `update/` — sprawdzanie GitHub Releases i instalacja aktualizacji
+- `ui/` — ekrany Compose
 
-- Odliczanie (`Koniec za 12:34`) to systemowy `Chronometer`, który tyka sam, bez budzenia aplikacji.
-- Aplikacja ustawia jeden alarm na najbliższy dzwonek albo na północ. Po nim przerysowuje widgety i ustawia kolejny alarm.
-- Alarm jest „nie budzący” (RTC): przy wyłączonym ekranie czeka, aż telefon się obudzi.
-- Bez zgody „Alarmy i przypomnienia” Android może opóźnić przełączenie o kilka minut, dlatego aplikacja prosi o tę zgodę, gdy na ekranie jest widget.
+### Wydanie nowej wersji
+
+1. Upewnij się, że testy przechodzą.
+2. Utwórz tag z numerem wersji i wypchnij go:
+   ```
+   git tag v0.5.0
+   git push origin v0.5.0
+   ```
+3. Workflow [Wydanie](.github/workflows/release.yml) zbuduje podpisany APK i opublikuje go w GitHub Releases. Zainstalowane aplikacje znajdą go same.
+
+Workflow potrzebuje sekretów repozytorium: `SIGNING_KEYSTORE_BASE64`, `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS`, `SIGNING_KEY_PASSWORD`. Lokalnie klucz wskazuje plik `keystore.properties` (poza gitem). **Klucza nie wolno zgubić** — bez niego zainstalowanych aplikacji nie da się już zaktualizować.
+
+Sposób logowania do Librusa podpatrzony w otwartej aplikacji [Szkolny.eu](https://github.com/szkolny-eu/szkolny-android).
+
+## Licencja
+
+[MIT](LICENSE)

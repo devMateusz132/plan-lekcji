@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Plan Lekcji</string>
 
     <string name="now_label">Teraz</string>
     <string name="break_label">Przerwa</string>
@@ -67,6 +66,7 @@
 
     <string name="settings">Ustawienia</string>
     <string name="settings_title">Powiadomienia</string>
+    <!-- Nazwa aplikacji jest w app/build.gradle.kts (inna dla wersji debug). -->
     <string name="setting_changes">Zmiany w planie</string>
     <string name="setting_changes_description">Gdy po synchronizacji z Librusem pojawi się zastępstwo, odwołana lekcja albo zmiana sali.</string>
     <string name="setting_reminders">Przypomnienie przed lekcją</string>
@@ -77,6 +77,24 @@
     <string name="setting_live_description">Stałe powiadomienie z odliczaniem do dzwonka w czasie lekcji i na przerwach, widoczne też na ekranie blokady.</string>
     <string name="notifications_blocked">Powiadomienia dla Planu Lekcji są wyłączone w ustawieniach telefonu.</string>
     <string name="open_settings">Otwórz ustawienia</string>
+
+    <string name="updates_title">Aktualizacje</string>
+    <string name="current_version">Wersja %1$s</string>
+    <string name="updates_disabled">To wersja testowa — aktualizacje z GitHuba są wyłączone.</string>
+    <string name="update_available">Dostępna nowa wersja %1$s</string>
+    <string name="up_to_date">Masz najnowszą wersję.</string>
+    <string name="check_updates">Sprawdź aktualizacje</string>
+    <string name="checking">Sprawdzanie…</string>
+    <string name="download_and_install">Pobierz i zainstaluj</string>
+    <string name="downloading">Pobieranie…</string>
+    <string name="installing">Instalowanie — potwierdź w oknie systemu.</string>
+    <string name="allow_installing">Zezwól na instalację</string>
+    <string name="try_again">Spróbuj ponownie</string>
+    <string name="update_error_network">Nie udało się połączyć z GitHubem.</string>
+    <string name="update_error_bad_release">Nieoczekiwana odpowiedź GitHuba.</string>
+    <string name="update_error_bad_apk">Pobrany plik nie jest aktualizacją tej aplikacji — instalacja wstrzymana.</string>
+    <string name="update_error_install_blocked">Najpierw zezwól aplikacji Plan Lekcji na instalowanie aplikacji (jednorazowo), potem spróbuj ponownie.</string>
+    <string name="update_error_install_failed">Instalacja nie została dokończona.</string>
 
     <string name="channel_changes">Zmiany w planie</string>
     <string name="channel_changes_description">Zastępstwa, odwołane lekcje i zmiany sal wykryte po synchronizacji z Librusem</string>

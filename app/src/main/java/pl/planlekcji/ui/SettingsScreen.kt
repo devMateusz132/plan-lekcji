@@ -17,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -90,8 +91,9 @@ fun SettingsRoute(onBack: () -> Unit) {
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                 }
-                Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.settings), style = MaterialTheme.typography.titleLarge)
             }
+            Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
 
             val anyOn = settings.changes || settings.reminders || settings.live
             if (anyOn && !canNotify) {
@@ -139,6 +141,8 @@ fun SettingsRoute(onBack: () -> Unit) {
                 checked = settings.live,
                 onChange = { on -> change { it.copy(live = on) } },
             )
+            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+            UpdateSection()
         }
     }
 }

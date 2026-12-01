@@ -7,12 +7,15 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- Zmiany w planie, przypomnienia przed lekcją, lekcja na żywo. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Instalowanie aktualizacji pobranych z GitHub Releases (użytkownik zatwierdza każdą). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Po restarcie telefonu trzeba ponownie ustawić alarm na najbliższy dzwonek. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:name=".PlanLekcjiApp"
         android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.PlanLekcji">
@@ -52,6 +55,10 @@
 
         <receiver
             android:name=".notify.ReminderReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".update.InstallResultReceiver"
             android:exported="false" />
 
         <receiver

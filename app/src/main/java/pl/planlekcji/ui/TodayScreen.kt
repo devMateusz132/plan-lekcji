@@ -7,7 +7,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -158,6 +158,7 @@ fun TodayScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item { SourceBar(sourceText, sourceIsError, onOpenAccount, onOpenSettings) }
+            item { UpdateBanner() }
             if (showExactAlarmHint) {
                 item { ExactAlarmHint(onGrantExactAlarm) }
             }
@@ -209,7 +210,7 @@ private fun SourceBar(text: String, isError: Boolean, onOpenAccount: () -> Unit,
             modifier = Modifier.weight(1f),
         )
         IconButton(onClick = onOpenSettings) {
-            Icon(Icons.Filled.Notifications, contentDescription = stringResource(R.string.settings))
+            Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.settings))
         }
         IconButton(onClick = onOpenAccount) {
             Icon(Icons.Filled.AccountCircle, contentDescription = stringResource(R.string.account))
