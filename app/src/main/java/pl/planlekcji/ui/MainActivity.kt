@@ -177,7 +177,7 @@ class MainActivity : ComponentActivity() {
             val last = app.syncStatus.status.value.lastSuccessAtMillis ?: 0L
             if (System.currentTimeMillis() - last > SYNC_ON_OPEN_AFTER_MILLIS) SyncScheduler.syncSoon(this)
         }
-        // Nowa wersja na GitHubie? Sprawdzamy przy każdym wejściu (najwyżej co kilkanaście minut);
+        // Nowa wersja na GitHubie? Sprawdzamy przy każdym wejściu (zapytanie warunkowe, ETag);
         // jeśli jest, od razu pojawia się okno z pytaniem.
         lifecycleScope.launch { app.updater.checkIfDue() }
     }

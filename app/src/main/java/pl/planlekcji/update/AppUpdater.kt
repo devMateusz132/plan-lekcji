@@ -61,37 +61,45 @@ class AppUpdater(private val context: Context) {
         dismissed.value = version
     }
 
-    /** Sprawdzenie przy wejściu do aplikacji (najwyżej co [CHECK_EVERY_MILLIS], żeby nie męczyć GitHuba). */
+    /**
+     * Sprawdzenie przy każdym wejściu do aplikacji. Bez limitu czasu, bo zapytanie jest warunkowe
+     * (ETag): gdy na GitHubie nic się nie zmieniło, odpowiedź 304 nie liczy się do limitu
+     * 60 zapytań na godzinę (ważne, gdy cała klasa siedzi w jednej szkolnej sieci).
+     */
     suspend fun checkIfDue() {
         if (!enabled) return
-        val checkedRecently = System.currentTimeMillis() - prefs.getLong(KEY_LAST_CHECK, 0) < CHECK_EVERY_MILLIS
-        when {
-            !checkedRecently -> check()
-            // Nie pytamy GitHuba ponownie, ale pokazujemy znalezioną wcześniej wersję.
-            state.value is UpdateState.Idle -> restoreKnownRelease()
-        }
+        if (state.value is UpdateState.Idle) restoreKnownRelease()
+        check()
     }
+
+    private val checking = java.util.concurrent.atomic.AtomicBoolean(false)
 
     suspend fun check() {
         if (!enabled) return
         if (state.value is UpdateState.Downloading || state.value is UpdateState.Installing) return
-        state.value = UpdateState.Checking
-        state.value = try {
-            val release = withContext(Dispatchers.IO) { fetchLatest() }
-            prefs.edit().putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply()
-            if (release != null && AppVersion.isNewer(release.version, BuildConfig.VERSION_NAME)) {
-                remember(release)
-                UpdateState.Available(release)
-            } else {
-                forget()
-                UpdateState.UpToDate
+        if (!checking.compareAndSet(false, true)) return // już sprawdzamy (np. szybki powrót do aplikacji)
+        // Gdy okno o aktualizacji już widać, nie chowamy go na czas sprawdzania.
+        val shown = state.value as? UpdateState.Available
+        if (shown == null) state.value = UpdateState.Checking
+        try {
+            state.value = try {
+                val release = withContext(Dispatchers.IO) { fetchLatest() }
+                if (release != null && AppVersion.isNewer(release.version, BuildConfig.VERSION_NAME)) {
+                    remember(release)
+                    UpdateState.Available(release)
+                } else {
+                    forget()
+                    UpdateState.UpToDate
+                }
+            } catch (e: IOException) {
+                shown ?: UpdateState.Failed(UpdateError.NETWORK)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                shown ?: UpdateState.Failed(UpdateError.BAD_RELEASE)
             }
-        } catch (e: IOException) {
-            UpdateState.Failed(UpdateError.NETWORK)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            UpdateState.Failed(UpdateError.BAD_RELEASE)
+        } finally {
+            checking.set(false)
         }
     }
 
@@ -147,15 +155,21 @@ class AppUpdater(private val context: Context) {
     }
 
     private fun fetchLatest(): GitHubRelease? {
+        val etag = prefs.getString(KEY_ETAG, null)
+        val cachedBody = prefs.getString(KEY_BODY, null)
         val request = Request.Builder()
             .url("https://api.github.com/repos/${BuildConfig.GITHUB_REPO}/releases/latest")
             .header("Accept", "application/vnd.github+json")
             .header("User-Agent", "PlanLekcji/${BuildConfig.VERSION_NAME}")
+            .apply { if (etag != null && cachedBody != null) header("If-None-Match", etag) }
             .build()
         http.newCall(request).execute().use { response ->
+            if (response.code == 304 && cachedBody != null) return GitHubReleases.parseLatest(cachedBody)
             if (response.code == 404) return null // jeszcze brak wydań
             if (!response.isSuccessful) throw IOException("GitHub ${response.code}")
-            return GitHubReleases.parseLatest(response.body?.string().orEmpty())
+            val body = response.body?.string().orEmpty()
+            prefs.edit().putString(KEY_ETAG, response.header("ETag")).putString(KEY_BODY, body).apply()
+            return GitHubReleases.parseLatest(body)
         }
     }
 
@@ -260,8 +274,8 @@ class AppUpdater(private val context: Context) {
     private class BadApkException : Exception()
 
     private companion object {
-        const val CHECK_EVERY_MILLIS = 15 * 60 * 1000L
-        const val KEY_LAST_CHECK = "last_check"
+        const val KEY_ETAG = "etag"
+        const val KEY_BODY = "latest_body"
         const val KEY_VERSION = "version"
         const val KEY_NOTES = "notes"
         const val KEY_URL = "url"
