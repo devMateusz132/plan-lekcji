@@ -113,6 +113,20 @@ class LibrusParserTest {
     }
 
     @Test
+    fun `synergia login form responses`() {
+        assertEquals(
+            SynergiaLoginResult.Continue("/OAuth/Authorization/2FA?client_id=46"),
+            LibrusParser.parseSynergiaLogin("""{"status":"ok","goTo":"/OAuth/Authorization/2FA?client_id=46"}"""),
+        )
+        fun kind(body: String) = (LibrusParser.parseSynergiaLogin(body) as SynergiaLoginResult.Error).kind
+        assertEquals(LibrusErrorKind.WRONG_CREDENTIALS, kind("""{"status":"error","errors":[{"message":"Nieprawidłowy login i/lub hasło."}]}"""))
+        assertEquals(LibrusErrorKind.CAPTCHA, kind("""{"status":"error","errors":[{"message":"Potwierdź, że nie jesteś robotem"}]}"""))
+        assertEquals(LibrusErrorKind.UNEXPECTED, kind("<html>"))
+        assertEquals("[Timetable, Resources]", LibrusParser.topLevelKeys("""{"Timetable":{},"Resources":{}}"""))
+        assertEquals("(not json, 6 chars)", LibrusParser.topLevelKeys("<html>"))
+    }
+
+    @Test
     fun `me returns student name`() {
         assertEquals("Jan Kowalski", LibrusParser.parseMe("""{"Me":{"Account":{"GroupId":8},"User":{"FirstName":"Jan","LastName":"Kowalski"}}}"""))
     }

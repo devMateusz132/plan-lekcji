@@ -8,6 +8,9 @@ enum class LibrusErrorKind {
     SESSION_EXPIRED,
     ACCOUNT_DISCONNECTED,
     NO_STUDENT_ACCOUNTS,
+
+    /** Librus wymaga akcji na stronie (akceptacja regulaminu, zmiana hasła). */
+    ACTION_REQUIRED,
     TIMETABLE_NOT_PUBLIC,
     NETWORK,
     UNEXPECTED,

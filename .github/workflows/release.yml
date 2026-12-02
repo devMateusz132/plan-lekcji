@@ -61,9 +61,13 @@ jobs:
         run: |
           APK="plan-lekcji-${{ steps.version.outputs.name }}.apk"
           cp app/build/outputs/apk/release/app-release.apk "$APK"
+          # Opis wydania = opis tagu (git tag -a vX.Y.Z -m "..."); aplikacja pokazuje go w oknie aktualizacji.
+          git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          git tag -l --format='%(contents)' "$GITHUB_REF_NAME" | sed '/^-----BEGIN/,$d' > notes.md
+          if [ -s notes.md ]; then NOTES=(--notes-file notes.md); else NOTES=(--generate-notes); fi
           gh release create "$GITHUB_REF_NAME" "$APK" \
             --title "Plan Lekcji ${{ steps.version.outputs.name }}" \
-            --generate-notes
+            "${NOTES[@]}"
 
       - name: Usunięcie klucza
         if: always()

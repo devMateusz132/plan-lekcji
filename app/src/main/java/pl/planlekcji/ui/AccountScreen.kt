@@ -13,6 +13,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
@@ -43,8 +44,12 @@ import pl.planlekcji.librus.LibrusErrorKind
 import pl.planlekcji.librus.LibrusSession
 import pl.planlekcji.librus.SyncStatus
 
+/**
+ * Konto Librus. Bez [onBack] to ekran startowy: logowanie jest wymagane, więc nie ma
+ * dokąd wrócić — zamiast strzałki jest powitanie.
+ */
 @Composable
-fun AccountRoute(onBack: () -> Unit, viewModel: AccountViewModel = viewModel(factory = AccountViewModel.Factory)) {
+fun AccountRoute(onBack: (() -> Unit)?, viewModel: AccountViewModel = viewModel(factory = AccountViewModel.Factory)) {
     val session by viewModel.session.collectAsStateWithLifecycle()
     val status by viewModel.syncStatus.collectAsStateWithLifecycle()
     val login by viewModel.login.collectAsStateWithLifecycle()
@@ -58,11 +63,32 @@ fun AccountRoute(onBack: () -> Unit, viewModel: AccountViewModel = viewModel(fac
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+            if (onBack != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+                    }
+                    Text(stringResource(R.string.account_title), style = MaterialTheme.typography.titleLarge)
                 }
-                Text(stringResource(R.string.account_title), style = MaterialTheme.typography.titleLarge)
+            } else {
+                Column(modifier = Modifier.padding(top = 32.dp, bottom = 8.dp)) {
+                    Icon(
+                        Icons.Filled.DateRange,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(48.dp),
+                    )
+                    Text(
+                        stringResource(R.string.app_title),
+                        style = MaterialTheme.typography.headlineMedium,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                    Text(
+                        stringResource(R.string.welcome_text),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
 
             val current = session
@@ -93,8 +119,14 @@ private fun LoginForm(working: Boolean, error: LibrusErrorKind?, onLogin: (Strin
         value = email,
         onValueChange = { email = it },
         label = { Text(stringResource(R.string.login_email)) },
+        supportingText = { Text(stringResource(R.string.login_email_hint)) },
         singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+        // Bez autokorekty i wielkiej litery — login Synergii to np. „1234567u”.
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Email,
+            imeAction = ImeAction.Next,
+            autoCorrectEnabled = false,
+        ),
         modifier = Modifier.fillMaxWidth(),
     )
     OutlinedTextField(
@@ -163,6 +195,7 @@ fun errorMessage(kind: LibrusErrorKind): String = stringResource(
         LibrusErrorKind.SESSION_EXPIRED -> R.string.error_session_expired
         LibrusErrorKind.ACCOUNT_DISCONNECTED -> R.string.error_account_disconnected
         LibrusErrorKind.NO_STUDENT_ACCOUNTS -> R.string.error_no_accounts
+        LibrusErrorKind.ACTION_REQUIRED -> R.string.error_action_required
         LibrusErrorKind.TIMETABLE_NOT_PUBLIC -> R.string.error_timetable_not_public
         LibrusErrorKind.NETWORK -> R.string.error_network
         LibrusErrorKind.UNEXPECTED -> R.string.error_unexpected

@@ -13,7 +13,7 @@ Aplikacja na Androida do błyskawicznego sprawdzania planu lekcji: **co jest ter
 - **Synchronizacja z Librusem**: bieżący i następny tydzień, co ~6 godzin w tle i przy otwarciu aplikacji.
 - **Powiadomienia**: o zmianach w planie (zastępstwo, odwołana lekcja, zmiana sali), przypomnienie kilka minut przed lekcją, „lekcja na żywo” z odliczaniem i paskiem postępu całego dnia. Na Androidzie 16 to Live Update — chip z odliczaniem na pasku stanu (na HyperOS 3.1 w Super Island).
 - **Wygląd**: kolory systemu, „Granat i koral” albo AMOLED (czysta czerń); płynne animacje na dzwonku.
-- **Aktualizacje z GitHuba**: aplikacja sama sprawdza, czy jest nowa wersja, i instaluje ją po potwierdzeniu.
+- **Aktualizacje z GitHuba**: przy każdym wejściu aplikacja sprawdza, czy jest nowa wersja — jeśli jest, od razu pyta, czy ją pobrać i zainstalować.
 
 Widgety przełączają się równo z dzwonkiem bez zużywania baterii: odliczanie robi systemowy zegar, a aplikacja budzi się tylko na dzwonek.
 
@@ -21,10 +21,10 @@ Widgety przełączają się równo z dzwonkiem bez zużywania baterii: odliczani
 
 1. Pobierz plik `plan-lekcji-X.Y.Z.apk` z [najnowszego wydania](../../releases/latest) na telefonie.
 2. Otwórz go i zezwól przeglądarce (lub menedżerowi plików) na instalowanie aplikacji.
-3. W aplikacji dotknij ikony konta i zaloguj się **kontem Librus** (e-mail i hasło — te same co w aplikacji Librus).
+3. Zaloguj się — aplikacja działa tylko z kontem Librus: **e-mailem konta Librus** albo **loginem Synergii** (np. `1234567u`) i hasłem.
 4. Dodaj widgety: przytrzymaj palec na ekranie głównym → Widżety → Plan Lekcji.
 
-Kolejne wersje aplikacja pobierze sama (Ustawienia → Aktualizacje). Przy pierwszej aktualizacji Android poprosi o jednorazową zgodę na instalowanie aplikacji przez Plan Lekcji.
+Gdy pojawi się nowa wersja, aplikacja zapyta o nią przy wejściu (można też sprawdzić ręcznie: Ustawienia → Aktualizacje). Przy pierwszej aktualizacji Android poprosi o jednorazową zgodę na instalowanie aplikacji przez Plan Lekcji.
 
 ## Prywatność
 
@@ -55,7 +55,9 @@ adb shell am broadcast -a pl.planlekcji.debug.DEMO -n pl.planlekcji.debug/pl.pla
 | `NOTIFY_CHANGE` | powiadomienie o udawanych zmianach w trzech najbliższych lekcjach |
 | `REMIND` | przypomnienie o najbliższej lekcji od razu |
 
-Kroki logowania do Librusa trafiają w wersji debug do logu (`adb logcat -s Librus`) — tylko adresy i kody odpowiedzi, bez e-maila, hasła i tokenów.
+Kroki logowania i synchronizacji trafiają do logu systemowego (`adb logcat -s Librus`) — tylko adresy, kody odpowiedzi i nazwy pól JSON, bez loginu, hasła, tokenów i ciasteczek.
+
+Logowanie loginem Synergii idzie przez formularz strony Librusa (OAuth, client 46), a plan przychodzi z `synergia.librus.pl/gateway/api/2.0` — ten sam JSON co API dla logowania e-mailem.
 
 ### Struktura
 

@@ -28,6 +28,7 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.width
+import pl.planlekcji.PlanLekcjiApp
 import pl.planlekcji.R
 import pl.planlekcji.domain.Lesson
 import pl.planlekcji.domain.ScheduleCalculator
@@ -83,7 +84,19 @@ private fun NowContent(lessons: List<Lesson>, now: LocalDateTime) {
     val size = LocalSize.current
     val compact = size.height < NowWidget.LARGE.height
     val wide = size.width >= NowWidget.WIDE.width
-    val view = describe(context, ScheduleCalculator.compute(lessons, now), now)
+    val loggedIn = (context.applicationContext as PlanLekcjiApp).sessionStore.session.value != null
+    val view = if (loggedIn) {
+        describe(context, ScheduleCalculator.compute(lessons, now), now)
+    } else {
+        NowView(
+            lesson = null,
+            label = context.getString(R.string.app_title),
+            title = context.getString(R.string.widget_login_title),
+            subtitle = context.getString(R.string.widget_login_subtitle),
+            countdownTo = null,
+            countdownPrefix = "",
+        )
+    }
 
     Row(
         verticalAlignment = Alignment.CenterVertically,

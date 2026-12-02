@@ -25,6 +25,11 @@ data class SynergiaAccount(
     val studentName: String?,
 )
 
+sealed interface SynergiaLoginResult {
+    data class Continue(val goTo: String) : SynergiaLoginResult
+    data class Error(val kind: LibrusErrorKind) : SynergiaLoginResult
+}
+
 /** Słowniki do zamiany identyfikatorów z planu na nazwy. */
 data class Dictionaries(
     val subjects: Map<String, String> = emptyMap(),
@@ -56,6 +61,40 @@ object LibrusParser {
             "revoked" in message || "decrypt" in message || "expired" in message ||
                 message == "invalid_grant" || message == "invalid_request" -> LibrusErrorKind.SESSION_EXPIRED
             else -> LibrusErrorKind.UNEXPECTED
+        }
+    }
+
+    /**
+     * Odpowiedź formularza logowania Synergii (`api.librus.pl/OAuth/Authorization`, action=login):
+     * `{"status":"ok","goTo":"/OAuth/Authorization/2FA?client_id=46"}` albo
+     * `{"status":"error","errors":[{"message":"…"}]}`.
+     */
+    fun parseSynergiaLogin(body: String): SynergiaLoginResult {
+        val root = runCatching { json.parseToJsonElement(body) as? JsonObject }.getOrNull()
+            ?: return SynergiaLoginResult.Error(LibrusErrorKind.UNEXPECTED)
+        root.str("goTo")?.takeIf { it.isNotBlank() && root.str("status") != "error" }?.let {
+            return SynergiaLoginResult.Continue(it)
+        }
+        val message = (root["errors"] as? JsonArray)?.firstOrNull()?.let { error ->
+            (error as? JsonObject)?.str("message") ?: (error as? JsonPrimitive)?.contentOrNull
+        }.orEmpty().lowercase()
+        val kind = when {
+            root.str("status") != "error" -> LibrusErrorKind.UNEXPECTED
+            "captcha" in message || "robot" in message -> LibrusErrorKind.CAPTCHA
+            "regulamin" in message || "zmień hasło" in message || "zmiany hasła" in message -> LibrusErrorKind.ACTION_REQUIRED
+            "przerwa" in message -> LibrusErrorKind.MAINTENANCE
+            else -> LibrusErrorKind.WRONG_CREDENTIALS
+        }
+        return SynergiaLoginResult.Error(kind)
+    }
+
+    /** Nazwy głównych pól JSON-a (bez wartości) — bezpieczne do logu diagnostycznego. */
+    fun topLevelKeys(body: String): String {
+        val element = runCatching { json.parseToJsonElement(body) }.getOrNull()
+        return when (element) {
+            is JsonObject -> element.keys.take(6).toString()
+            is JsonArray -> "[array ${element.size}]"
+            else -> "(not json, ${body.length} chars)"
         }
     }
 

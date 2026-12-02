@@ -32,9 +32,15 @@ class LibrusSync(
         data class ChooseAccount(val tokens: PortalTokens, val accounts: List<SynergiaAccount>) : LoginResult
     }
 
-    /** Rzuca [LibrusException], gdy logowanie się nie uda. */
-    suspend fun login(email: String, password: String): LoginResult {
-        val tokens = client.login(email.trim(), password)
+    /**
+     * Logowanie e-mailem konta Librus albo loginem Synergii (np. 1234567u) — rozpoznajemy po „@”.
+     * Rzuca [LibrusException], gdy logowanie się nie uda.
+     */
+    suspend fun login(identifier: String, password: String): LoginResult {
+        val id = identifier.trim()
+        if ('@' !in id) return loginSynergia(id, password)
+
+        val tokens = client.login(id, password)
         val accounts = client.accounts(tokens.accessToken)
         return when (accounts.size) {
             0 -> throw LibrusException(LibrusErrorKind.NO_STUDENT_ACCOUNTS)
@@ -43,29 +49,41 @@ class LibrusSync(
         }
     }
 
-    suspend fun finishLogin(tokens: PortalTokens, account: SynergiaAccount): LoginResult.Done {
-        sessions.save(
+    private suspend fun loginSynergia(login: String, password: String): LoginResult.Done {
+        // Sesja Synergii to ciasteczka (zaszyfrowane w SessionStore jak tokeny), nie token API.
+        val cookies = client.loginSynergia(login, password)
+        val name = runCatching { client.me(ApiAuth.SynergiaCookies(cookies)) }.getOrNull()
+        start(
             LibrusSession(
-                portalAccessToken = tokens.accessToken,
-                portalRefreshToken = tokens.refreshToken,
-                portalExpiresAtMillis = tokens.expiresAtMillis,
-                accountLogin = account.login,
-                studentName = account.studentName,
+                accessToken = cookies,
+                refreshToken = "",
+                expiresAtMillis = System.currentTimeMillis() + SYNERGIA_REFRESH_EVERY_MILLIS,
+                accountLogin = login,
+                studentName = name,
+                mode = LoginMode.SYNERGIA,
             ),
         )
+        return LoginResult.Done
+    }
+
+    suspend fun finishLogin(tokens: PortalTokens, account: SynergiaAccount): LoginResult.Done {
+        start(LibrusSession(tokens.accessToken, tokens.refreshToken, tokens.expiresAtMillis, account.login, account.studentName, LoginMode.PORTAL))
+        return LoginResult.Done
+    }
+
+    private suspend fun start(session: LibrusSession) {
+        sessions.save(session)
         status.clear()
-        schedule.clearAll() // usuwa przykładowy plan
+        schedule.clearAll()
         sync()
         SyncScheduler.schedulePeriodic(context)
-        return LoginResult.Done
     }
 
     suspend fun logout() {
         SyncScheduler.cancel(context)
         sessions.clear()
         status.clear()
-        schedule.clearAll()
-        schedule.ensureSampleData(LocalDate.now())
+        schedule.clearAll() // bez logowania aplikacja nie pokazuje żadnego planu
         WidgetRefresher.refresh(context)
     }
 
@@ -74,35 +92,44 @@ class LibrusSync(
      * (zapisany też w [SyncStatusStore]). Przy błędzie zostaje ostatnio pobrany plan.
      */
     suspend fun sync(): LibrusErrorKind? = mutex.withLock {
-        if (sessions.session.value == null) return null
+        val session = sessions.session.value ?: return null
         status.started()
         try {
-            val account = withPortalToken { token ->
-                client.freshAccount(token, sessions.session.value!!.accountLogin)
-            }
-            val apiToken = account.accessToken
-                ?: throw LibrusException(LibrusErrorKind.UNEXPECTED, "fresh account without token")
-
             val monday = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-            val dictionaries = client.dictionaries(apiToken)
-            val lessons = client.timetable(apiToken, monday, dictionaries) +
-                client.timetable(apiToken, monday.plusWeeks(1), dictionaries)
+            val (lessons, name) = when (session.mode) {
+                // E-mail: token portalu → świeży token konta ucznia → plan.
+                LoginMode.PORTAL -> {
+                    val account = withToken { client.freshAccount(it, session.accountLogin) }
+                    val apiToken = account.accessToken
+                        ?: throw LibrusException(LibrusErrorKind.UNEXPECTED, "fresh account without token")
+                    val auth = ApiAuth.Bearer(apiToken)
+                    download(auth, monday) to (account.studentName ?: nameIfMissing(auth))
+                }
+                // Login Synergii: ciasteczka sesji → plan z gateway API Synergii.
+                LoginMode.SYNERGIA -> withToken { cookies ->
+                    val auth = ApiAuth.SynergiaCookies(cookies)
+                    download(auth, monday) to nameIfMissing(auth)
+                }
+            }
+
             val previous = schedule.getLessons(monday, monday.plusDays(13))
             schedule.replaceLessons(monday, monday.plusDays(13), lessons)
-
             if (settings.settings.value.changes) {
                 Notifications.showChanges(context, ScheduleDiff.compute(previous, lessons, LocalDateTime.now()))
             }
 
-            val current = sessions.session.value
-            if (current != null && current.studentName == null) {
-                val name = account.studentName ?: runCatching { client.me(apiToken) }.getOrNull()
-                if (name != null) sessions.save(current.copy(studentName = name))
+            sessions.session.value?.let { current ->
+                if (current.studentName == null && name != null) sessions.save(current.copy(studentName = name))
             }
             status.succeeded(System.currentTimeMillis())
             WidgetRefresher.refresh(context)
             null
         } catch (e: LibrusException) {
+            // Sesja odrzucona nawet po odświeżeniu — trzeba zalogować się ponownie (ekran logowania).
+            if (e.kind == LibrusErrorKind.SESSION_EXPIRED && sessions.session.value != null) {
+                SyncScheduler.cancel(context)
+                sessions.clear()
+            }
             status.failed(e.kind)
             e.kind
         } catch (e: Exception) {
@@ -112,28 +139,49 @@ class LibrusSync(
         }
     }
 
+    private suspend fun download(auth: ApiAuth, monday: LocalDate) =
+        client.dictionaries(auth).let { dictionaries ->
+            client.timetable(auth, monday, dictionaries) + client.timetable(auth, monday.plusWeeks(1), dictionaries)
+        }
+
+    private suspend fun nameIfMissing(auth: ApiAuth): String? =
+        if (sessions.session.value?.studentName != null) null else runCatching { client.me(auth) }.getOrNull()
+
     /**
-     * Wywołuje [block] z ważnym tokenem konta Librus: odświeża go, gdy wygasł, i ponawia raz,
-     * gdy portal odrzuci token. Gdy nie da się odświeżyć — sesja jest kasowana (trzeba się zalogować).
+     * Wywołuje [block] z ważnym tokenem sesji (portalu albo Synergii): odświeża go, gdy wygasł,
+     * i ponawia raz, gdy serwer go odrzuci. Gdy nie da się odświeżyć — sesja jest kasowana
+     * i aplikacja wraca do ekranu logowania.
      */
-    private suspend fun <T> withPortalToken(block: suspend (String) -> T): T {
+    private suspend fun <T> withToken(block: suspend (String) -> T): T {
         var session = sessions.session.value ?: throw LibrusException(LibrusErrorKind.SESSION_EXPIRED)
         var refreshed = false
-        if (System.currentTimeMillis() > session.portalExpiresAtMillis - 60_000) {
+        if (System.currentTimeMillis() > session.expiresAtMillis - 60_000) {
             session = refreshSession(session)
             refreshed = true
         }
         return try {
-            block(session.portalAccessToken)
+            block(session.accessToken)
         } catch (e: LibrusException) {
             if (e.kind != LibrusErrorKind.SESSION_EXPIRED || refreshed) throw e
-            block(refreshSession(session).portalAccessToken)
+            block(refreshSession(session).accessToken)
         }
     }
 
     private suspend fun refreshSession(session: LibrusSession): LibrusSession {
-        val tokens = try {
-            client.refresh(session.portalRefreshToken)
+        val updated = try {
+            when (session.mode) {
+                LoginMode.PORTAL -> client.refresh(session.refreshToken).let { tokens ->
+                    session.copy(
+                        accessToken = tokens.accessToken,
+                        refreshToken = tokens.refreshToken,
+                        expiresAtMillis = tokens.expiresAtMillis,
+                    )
+                }
+                LoginMode.SYNERGIA -> session.copy(
+                    accessToken = client.refreshSynergia(session.accessToken),
+                    expiresAtMillis = System.currentTimeMillis() + SYNERGIA_REFRESH_EVERY_MILLIS,
+                )
+            }
         } catch (e: LibrusException) {
             if (e.kind == LibrusErrorKind.SESSION_EXPIRED) {
                 SyncScheduler.cancel(context)
@@ -141,12 +189,12 @@ class LibrusSync(
             }
             throw e
         }
-        val updated = session.copy(
-            portalAccessToken = tokens.accessToken,
-            portalRefreshToken = tokens.refreshToken,
-            portalExpiresAtMillis = tokens.expiresAtMillis,
-        )
         sessions.save(updated)
         return updated
+    }
+
+    private companion object {
+        /** Sesję Synergii odświeżamy (jak strona) przed synchronizacją, jeśli minęło tyle czasu. */
+        const val SYNERGIA_REFRESH_EVERY_MILLIS = 20 * 60 * 1000L
     }
 }

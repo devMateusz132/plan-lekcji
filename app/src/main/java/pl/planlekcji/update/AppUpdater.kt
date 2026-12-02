@@ -50,7 +50,18 @@ class AppUpdater(private val context: Context) {
 
     val enabled: Boolean get() = BuildConfig.UPDATES_ENABLED && !BuildConfig.GITHUB_REPO.startsWith("OWNER/")
 
-    /** Automatyczne sprawdzenie przy otwarciu aplikacji, najwyżej co kilka godzin. */
+    /**
+     * Wersja, przy której ktoś wybrał „Później” — okno nie wraca do końca tej sesji aplikacji
+     * (zostaje karta na ekranie „Dziś”). Po ponownym uruchomieniu pytamy znowu.
+     */
+    private val dismissed = MutableStateFlow<String?>(null)
+    val dismissedVersion: StateFlow<String?> = dismissed.asStateFlow()
+
+    fun dismissPrompt(version: String) {
+        dismissed.value = version
+    }
+
+    /** Sprawdzenie przy wejściu do aplikacji (najwyżej co [CHECK_EVERY_MILLIS], żeby nie męczyć GitHuba). */
     suspend fun checkIfDue() {
         if (!enabled) return
         val checkedRecently = System.currentTimeMillis() - prefs.getLong(KEY_LAST_CHECK, 0) < CHECK_EVERY_MILLIS
@@ -249,7 +260,7 @@ class AppUpdater(private val context: Context) {
     private class BadApkException : Exception()
 
     private companion object {
-        const val CHECK_EVERY_MILLIS = 6 * 60 * 60 * 1000L
+        const val CHECK_EVERY_MILLIS = 15 * 60 * 1000L
         const val KEY_LAST_CHECK = "last_check"
         const val KEY_VERSION = "version"
         const val KEY_NOTES = "notes"

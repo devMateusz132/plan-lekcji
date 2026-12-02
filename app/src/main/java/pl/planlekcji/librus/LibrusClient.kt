@@ -14,6 +14,12 @@ import java.io.IOException
 import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 
+/** Jak autoryzować zapytania o plan: token API (logowanie e-mailem) albo sesja Synergii (login). */
+sealed interface ApiAuth {
+    data class Bearer(val token: String) : ApiAuth
+    data class SynergiaCookies(val cookieHeader: String) : ApiAuth
+}
+
 /**
  * Klient Librusa działający tak jak aplikacja mobilna Librusa:
  * logowanie na konto Librus (portal.librus.pl, OAuth) → konta uczniów (Synergia) → API z planem.
@@ -59,6 +65,130 @@ class LibrusClient(private val log: (String) -> Unit = {}) {
                 .build(),
         )
     }
+
+    // ---------- logowanie loginem Synergii (np. 1234567u) ----------
+
+    /**
+     * Logowanie loginem i hasłem Synergii przez ten sam formularz co strona synergia.librus.pl
+     * (OAuth, client 46). Wynik to ciasteczka sesji Synergii (DZIENNIKSID, SDZIENNIKSID…),
+     * którymi pobieramy plan z `synergia.librus.pl/gateway/api/2.0` — ten sam JSON co API.
+     * Zwraca nagłówek `Cookie` (nazwy=wartości); jego treść nigdy nie trafia do logu.
+     */
+    suspend fun loginSynergia(login: String, password: String): String = io {
+        val jar = MemoryCookieJar()
+        val client = http.newBuilder().cookieJar(jar).build()
+
+        // 1–3: strona logowania Synergii przekierowuje do formularza OAuth na api.librus.pl.
+        var url = SYNERGIA_LOGIN_URL.toHttpUrl()
+        var referer = "https://portal.librus.pl/"
+        var form: HttpUrl? = null
+        for (hop in 0 until MAX_REDIRECTS) {
+            val location = client.newCall(browserRequest(url, referer).build()).execute().use { response ->
+                val loc = response.header("Location")
+                log("GET ${describe(url)} → ${response.code}${loc?.let { " → ${describeLocation(url, it)}" }.orEmpty()}")
+                if (response.code == 503) throw LibrusException(LibrusErrorKind.MAINTENANCE, "synergia 503")
+                loc
+            }
+            if (location == null) {
+                form = url
+                break
+            }
+            referer = url.toString()
+            url = url.resolve(location) ?: throw LibrusException(LibrusErrorKind.UNEXPECTED, "bad redirect")
+        }
+        val loginForm = form ?: throw LibrusException(LibrusErrorKind.UNEXPECTED, "no login form")
+        if (loginForm.host != "api.librus.pl") throw LibrusException(LibrusErrorKind.UNEXPECTED, "login form on ${loginForm.host}")
+
+        // 4: wysłanie loginu i hasła — odpowiedź JSON {status, goTo} albo przekierowanie.
+        val body = FormBody.Builder().add("action", "login").add("login", login).add("pass", password).build()
+        val post = browserRequest(loginForm, loginForm.toString())
+            .post(body)
+            .header("X-Requested-With", "XMLHttpRequest")
+            .header("Accept", "application/json, text/javascript, */*; q=0.01")
+            .header("Origin", "https://api.librus.pl")
+            .header("x-baner", bannerHeader())
+            .build()
+        val next: HttpUrl = client.newCall(post).execute().use { response ->
+            val location = response.header("Location")
+            val text = response.body?.string().orEmpty()
+            log("POST ${describe(loginForm)} → ${response.code}${location?.let { " → ${describeLocation(loginForm, it)}" }.orEmpty()}")
+            if (response.code == 503) throw LibrusException(LibrusErrorKind.MAINTENANCE, "oauth 503")
+            if (location != null) {
+                loginForm.resolve(location)
+            } else {
+                when (val result = LibrusParser.parseSynergiaLogin(text)) {
+                    is SynergiaLoginResult.Continue -> loginForm.resolve(result.goTo)
+                    is SynergiaLoginResult.Error -> {
+                        log("login result: ${result.kind}")
+                        throw LibrusException(result.kind, "synergia login")
+                    }
+                }
+            } ?: throw LibrusException(LibrusErrorKind.UNEXPECTED, "no continuation")
+        }
+
+        // 5: dalsze przekierowania (2FA → kod → synergia.librus.pl) ustawiają ciasteczka sesji.
+        var hopUrl = next
+        referer = loginForm.toString()
+        for (hop in 0 until MAX_REDIRECTS) {
+            if (hopUrl.host != "api.librus.pl" && hopUrl.host != "synergia.librus.pl") {
+                throw LibrusException(LibrusErrorKind.UNEXPECTED, "unexpected host ${hopUrl.host}")
+            }
+            val location = client.newCall(browserRequest(hopUrl, referer).build()).execute().use { response ->
+                val loc = response.header("Location")
+                log("GET ${describe(hopUrl)} → ${response.code}${loc?.let { " → ${describeLocation(hopUrl, it)}" }.orEmpty()}")
+                loc
+            } ?: break
+            referer = hopUrl.toString()
+            hopUrl = hopUrl.resolve(location) ?: break
+        }
+
+        val cookies = jar.loadForRequest(GATEWAY_URL.toHttpUrl())
+        log("synergia cookies: ${cookies.map { it.name }}")
+        if (cookies.none { it.name == "DZIENNIKSID" }) throw LibrusException(LibrusErrorKind.UNEXPECTED, "no synergia session")
+        cookies.joinToString("; ") { "${it.name}=${it.value}" }
+    }
+
+    /**
+     * Podtrzymanie sesji Synergii (jak robi to strona): zwraca nagłówek `Cookie`
+     * z ewentualnie odświeżonymi ciasteczkami. 401/403 = sesja wygasła.
+     */
+    suspend fun refreshSynergia(cookieHeader: String): String = io {
+        val request = Request.Builder()
+            .url(SYNERGIA_REFRESH_URL)
+            .header("User-Agent", BROWSER_USER_AGENT)
+            .header("Cookie", cookieHeader)
+            .build()
+        http.newCall(request).execute().use { response ->
+            val location = response.header("Location")
+            log("GET ${describe(request.url)} → ${response.code}${location?.let { " → ${describeLocation(request.url, it)}" }.orEmpty()}")
+            // Wygasła sesja: błąd albo przekierowanie z powrotem na stronę logowania.
+            if (response.code == 401 || response.code == 403 || (response.code in 300..399 && location?.contains("loguj") == true)) {
+                throw LibrusException(LibrusErrorKind.SESSION_EXPIRED, "refreshToken ${response.code}")
+            }
+            val cookies = LinkedHashMap<String, String>()
+            cookieHeader.split(";").forEach { part ->
+                val pair = part.trim().split("=", limit = 2)
+                if (pair.size == 2) cookies[pair[0]] = pair[1]
+            }
+            response.headers("Set-Cookie").forEach { set ->
+                val pair = set.substringBefore(";").split("=", limit = 2)
+                if (pair.size == 2 && pair[1].isNotEmpty() && pair[1] != "deleted") cookies[pair[0].trim()] = pair[1]
+            }
+            cookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
+        }
+    }
+
+    private fun browserRequest(url: HttpUrl, referer: String?): Request.Builder =
+        Request.Builder()
+            .url(url)
+            .header("User-Agent", BROWSER_USER_AGENT)
+            .apply { referer?.let { header("Referer", it) } }
+
+    /** Nagłówek „x-baner” jak w formularzu Librusa: losowa liczba i czas, znaki przesunięte o 20. */
+    private fun bannerHeader(): String =
+        ("${(Math.random() * 1_000_000).toInt()}${System.currentTimeMillis()}")
+            .map { (it.code + 20).toChar() }
+            .joinToString("_")
 
     private sealed interface Step {
         data class Code(val code: String) : Step
@@ -196,18 +326,18 @@ class LibrusClient(private val log: (String) -> Unit = {}) {
 
     // ---------- plan lekcji ----------
 
-    suspend fun me(apiToken: String): String? = io { LibrusParser.parseMe(apiGet(apiToken, "Me")) }
+    suspend fun me(auth: ApiAuth): String? = io { LibrusParser.parseMe(apiGet(auth, "Me")) }
 
-    suspend fun dictionaries(apiToken: String): Dictionaries = io {
+    suspend fun dictionaries(auth: ApiAuth): Dictionaries = io {
         Dictionaries(
-            subjects = optionalDictionary { LibrusParser.parseSubjects(apiGet(apiToken, "Subjects")) },
-            teachers = optionalDictionary { LibrusParser.parseUsers(apiGet(apiToken, "Users")) },
-            classrooms = optionalDictionary { LibrusParser.parseClassrooms(apiGet(apiToken, "Classrooms")) },
+            subjects = optionalDictionary { LibrusParser.parseSubjects(apiGet(auth, "Subjects")) },
+            teachers = optionalDictionary { LibrusParser.parseUsers(apiGet(auth, "Users")) },
+            classrooms = optionalDictionary { LibrusParser.parseClassrooms(apiGet(auth, "Classrooms")) },
         )
     }
 
-    suspend fun timetable(apiToken: String, weekStart: LocalDate, dictionaries: Dictionaries) = io {
-        LibrusParser.parseTimetable(apiGet(apiToken, "Timetables?weekStart=$weekStart"), dictionaries)
+    suspend fun timetable(auth: ApiAuth, weekStart: LocalDate, dictionaries: Dictionaries) = io {
+        LibrusParser.parseTimetable(apiGet(auth, "Timetables?weekStart=$weekStart"), dictionaries)
     }
 
     /** Brak słownika (np. szkoła ukrywa listę sal) nie przerywa synchronizacji — zostaną same identyfikatory. */
@@ -219,16 +349,25 @@ class LibrusClient(private val log: (String) -> Unit = {}) {
             emptyMap()
         }
 
-    private fun apiGet(token: String, pathAndQuery: String): String {
-        val request = Request.Builder()
-            .url("$API_URL/$pathAndQuery")
-            .header("User-Agent", userAgent)
-            .header("Authorization", "Bearer $token")
-            .build()
+    private fun apiGet(auth: ApiAuth, pathAndQuery: String): String {
+        val request = when (auth) {
+            is ApiAuth.Bearer -> Request.Builder()
+                .url("$API_URL/$pathAndQuery")
+                .header("User-Agent", userAgent)
+                .header("Authorization", "Bearer ${auth.token}")
+            is ApiAuth.SynergiaCookies -> Request.Builder()
+                .url("$GATEWAY_URL/$pathAndQuery")
+                .header("User-Agent", BROWSER_USER_AGENT)
+                .header("Cookie", auth.cookieHeader)
+        }.build()
         http.newCall(request).execute().use { response ->
             val text = response.body?.string().orEmpty()
-            log("GET ${describe(request.url)} → ${response.code}")
+            // Do logu tylko adres, kod i nazwy głównych pól JSON-a (bez wartości) — do diagnozy.
+            log("GET ${describe(request.url)} → ${response.code} ${LibrusParser.topLevelKeys(text)}")
             if (response.code == 200) return text
+            if (auth is ApiAuth.SynergiaCookies && (response.code == 401 || response.code == 403)) {
+                throw LibrusException(LibrusErrorKind.SESSION_EXPIRED, "gateway ${response.code}")
+            }
             throw LibrusParser.parseApiError(response.code, text)
         }
     }
@@ -290,6 +429,11 @@ class LibrusClient(private val log: (String) -> Unit = {}) {
         const val TOKEN_URL = "https://portal.librus.pl/oauth2/access_token"
         const val PORTAL_API = "https://portal.librus.pl/api"
         const val API_URL = "https://api.librus.pl/2.0"
+        const val SYNERGIA_LOGIN_URL = "https://synergia.librus.pl/loguj/portalRodzina"
+        const val SYNERGIA_REFRESH_URL = "https://synergia.librus.pl/refreshToken"
+        const val GATEWAY_URL = "https://synergia.librus.pl/gateway/api/2.0"
+        const val BROWSER_USER_AGENT =
+            "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
         const val X_REQUESTED_WITH = "pl.librus.synergiaDru2"
         private const val MAX_REDIRECTS = 12
     }

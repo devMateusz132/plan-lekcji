@@ -16,7 +16,6 @@ import pl.planlekcji.notify.Notifications
 import pl.planlekcji.notify.SettingsStore
 import pl.planlekcji.update.AppUpdater
 import pl.planlekcji.widget.WidgetRefresher
-import java.time.LocalDate
 
 /** Prosty „kontener zależności” — wystarczy dla jednej aplikacji, bez Hilta. */
 class PlanLekcjiApp : Application() {
@@ -28,8 +27,9 @@ class PlanLekcjiApp : Application() {
     val settings: SettingsStore by lazy { SettingsStore(this) }
     val updater: AppUpdater by lazy { AppUpdater(this) }
     val librusSync: LibrusSync by lazy {
-        // W wersji debug logujemy kroki logowania (adresy i kody odpowiedzi, bez danych konta).
-        val client = LibrusClient(log = { if (BuildConfig.DEBUG) Log.d("Librus", it) })
+        // Kroki logowania i synchronizacji trafiają do logu systemowego (tag „Librus”): tylko adresy,
+        // kody odpowiedzi i nazwy pól — nigdy login, hasło, tokeny ani ciasteczka.
+        val client = LibrusClient(log = { Log.i("Librus", it) })
         LibrusSync(this, client, sessionStore, syncStatus, repository, settings)
     }
 
@@ -37,8 +37,10 @@ class PlanLekcjiApp : Application() {
         super.onCreate()
         Notifications.createChannels(this)
         appScope.launch {
-            // Przykładowy plan tylko bez zalogowanego konta Librus.
-            if (sessionStore.session.value == null && repository.ensureSampleData(LocalDate.now())) {
+            // Logowanie jest wymagane: bez konta Librus nie pokazujemy żadnego planu
+            // (także przykładowego ze starszych wersji), widgety proszą o zalogowanie.
+            if (sessionStore.session.value == null) {
+                repository.clearAll()
                 WidgetRefresher.refresh(this@PlanLekcjiApp)
             }
         }

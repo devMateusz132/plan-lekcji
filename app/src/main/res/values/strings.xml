@@ -67,8 +67,10 @@
     <string name="back">Wstecz</string>
     <string name="account">Konto Librus</string>
     <string name="account_title">Konto Librus</string>
-    <string name="login_intro">Zaloguj się kontem Librus (adres e-mail) — tym samym, którego używasz w aplikacji Librus. Plan lekcji, zastępstwa i odwołane lekcje pobiorą się automatycznie.</string>
-    <string name="login_email">E-mail</string>
+    <string name="login_intro">Zaloguj się tak jak w Librusie: adresem e-mail konta Librus albo loginem Synergii. Plan lekcji, zastępstwa i odwołane lekcje pobiorą się automatycznie.</string>
+    <string name="welcome_text">Żeby zobaczyć swój plan lekcji, zaloguj się do Librusa.</string>
+    <string name="login_email">E-mail lub login</string>
+    <string name="login_email_hint">Adres e-mail konta Librus albo login Synergii, np. 1234567u</string>
     <string name="login_password">Hasło</string>
     <string name="login_button">Zaloguj</string>
     <string name="login_privacy">Hasło trafia tylko do Librusa i nie jest zapisywane w telefonie. Aplikacja przechowuje jedynie zaszyfrowany token sesji.</string>
@@ -103,6 +105,10 @@
     <string name="open_settings">Otwórz ustawienia</string>
 
     <string name="updates_title">Aktualizacje</string>
+    <string name="update_dialog_title">Dostępna aktualizacja</string>
+    <string name="update_dialog_text">Wersja %1$s jest gotowa do pobrania (masz %2$s). Pobrać i zainstalować teraz?</string>
+    <string name="later">Później</string>
+    <string name="close">Zamknij</string>
     <string name="current_version">Wersja %1$s</string>
     <string name="updates_disabled">To wersja testowa — aktualizacje z GitHuba są wyłączone.</string>
     <string name="update_available">Dostępna nowa wersja %1$s</string>
@@ -136,6 +142,9 @@
     <string name="error_session_expired">Sesja Librusa wygasła — zaloguj się ponownie.</string>
     <string name="error_account_disconnected">Konto ucznia jest odłączone od konta Librus. Połącz je w aplikacji Librus albo na portal.librus.pl.</string>
     <string name="error_no_accounts">Do tego konta Librus nie jest podłączone żadne konto ucznia.</string>
+    <string name="error_action_required">Librus wymaga akcji na swojej stronie (np. akceptacji regulaminu albo zmiany hasła). Zaloguj się raz na synergia.librus.pl, a potem spróbuj ponownie.</string>
+    <string name="widget_login_title">Zaloguj się do Librusa</string>
+    <string name="widget_login_subtitle">Otwórz Plan Lekcji</string>
     <string name="error_timetable_not_public">Szkoła nie udostępnia planu lekcji w Librusie.</string>
     <string name="error_network">Brak połączenia z internetem.</string>
     <string name="error_unexpected">Librus odpowiedział w nieoczekiwany sposób. Spróbuj później.</string>

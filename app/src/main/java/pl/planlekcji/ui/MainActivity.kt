@@ -86,6 +86,16 @@ class MainActivity : ComponentActivity() {
                     onDispose { }
                 }
 
+                // Pytanie o aktualizację — przy wejściu do aplikacji, także na ekranie logowania.
+                UpdateDialog()
+
+                // Logowanie jest wymagane: bez konta Librus widać tylko ekran logowania.
+                val session by app.sessionStore.session.collectAsStateWithLifecycle()
+                if (session == null) {
+                    AccountRoute(onBack = null)
+                    return@PlanLekcjiTheme
+                }
+
                 if (showAccount) {
                     BackHandler { showAccount = false }
                     AccountRoute(onBack = { showAccount = false })
@@ -167,7 +177,8 @@ class MainActivity : ComponentActivity() {
             val last = app.syncStatus.status.value.lastSuccessAtMillis ?: 0L
             if (System.currentTimeMillis() - last > SYNC_ON_OPEN_AFTER_MILLIS) SyncScheduler.syncSoon(this)
         }
-        // Nowa wersja na GitHubie? (najwyżej raz na kilka godzin)
+        // Nowa wersja na GitHubie? Sprawdzamy przy każdym wejściu (najwyżej co kilkanaście minut);
+        // jeśli jest, od razu pojawia się okno z pytaniem.
         lifecycleScope.launch { app.updater.checkIfDue() }
     }
 

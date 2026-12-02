@@ -25,12 +25,19 @@ import javax.crypto.spec.GCMParameterSpec
  * które pozwalają odświeżać dostęp bez ponownego logowania.
  */
 data class LibrusSession(
-    val portalAccessToken: String,
-    val portalRefreshToken: String,
-    val portalExpiresAtMillis: Long,
+    val accessToken: String,
+    val refreshToken: String,
+    val expiresAtMillis: Long,
     val accountLogin: String,
     val studentName: String?,
+    val mode: LoginMode = LoginMode.PORTAL,
 )
+
+/**
+ * PORTAL — konto Librus (e-mail): token portalu, z którego bierzemy token konta ucznia.
+ * SYNERGIA — login Synergii (np. 1234567u): token od razu do API z planem.
+ */
+enum class LoginMode { PORTAL, SYNERGIA }
 
 /** Sesja zapisana w SharedPreferences, zaszyfrowana kluczem AES z Android Keystore (klucz nie opuszcza telefonu). */
 class SessionStore(context: Context) {
@@ -41,11 +48,12 @@ class SessionStore(context: Context) {
     @Synchronized
     fun save(session: LibrusSession) {
         val plain = buildJsonObject {
-            put("access", session.portalAccessToken)
-            put("refresh", session.portalRefreshToken)
-            put("expires", session.portalExpiresAtMillis)
+            put("access", session.accessToken)
+            put("refresh", session.refreshToken)
+            put("expires", session.expiresAtMillis)
             put("login", session.accountLogin)
             session.studentName?.let { put("name", it) }
+            put("mode", session.mode.name)
         }.toString()
         prefs.edit().putString(KEY, KeystoreCipher.encrypt(plain)).apply()
         state.value = session
@@ -63,11 +71,15 @@ class SessionStore(context: Context) {
         return runCatching {
             val obj = Json.parseToJsonElement(plain) as JsonObject
             LibrusSession(
-                portalAccessToken = obj.getValue("access").jsonPrimitive.content,
-                portalRefreshToken = obj.getValue("refresh").jsonPrimitive.content,
-                portalExpiresAtMillis = obj.getValue("expires").jsonPrimitive.longOrNull ?: 0L,
+                accessToken = obj.getValue("access").jsonPrimitive.content,
+                refreshToken = obj.getValue("refresh").jsonPrimitive.content,
+                expiresAtMillis = obj.getValue("expires").jsonPrimitive.longOrNull ?: 0L,
                 accountLogin = obj.getValue("login").jsonPrimitive.content,
                 studentName = obj["name"]?.jsonPrimitive?.contentOrNull,
+                // Sesje z wersji przed 0.6.1 nie mają trybu — to zawsze było logowanie e-mailem.
+                mode = obj["mode"]?.jsonPrimitive?.contentOrNull
+                    ?.let { runCatching { LoginMode.valueOf(it) }.getOrNull() }
+                    ?: LoginMode.PORTAL,
             )
         }.getOrNull()
     }

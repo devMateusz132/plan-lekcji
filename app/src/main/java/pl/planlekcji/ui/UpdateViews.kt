@@ -5,6 +5,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +34,90 @@ import pl.planlekcji.R
 import pl.planlekcji.update.GitHubRelease
 import pl.planlekcji.update.UpdateError
 import pl.planlekcji.update.UpdateState
+
+private fun releaseOf(state: UpdateState): GitHubRelease? = when (state) {
+    is UpdateState.Available -> state.release
+    is UpdateState.Downloading -> state.release
+    is UpdateState.Installing -> state.release
+    is UpdateState.Failed -> state.release
+    else -> null
+}
+
+/**
+ * Okno „Dostępna aktualizacja” — pojawia się od razu po wejściu do aplikacji, gdy na GitHubie
+ * jest nowsza wersja. Gdy nie ma, nic się nie pokazuje. „Później” chowa okno do następnego
+ * uruchomienia (karta na ekranie „Dziś” zostaje).
+ */
+@Composable
+fun UpdateDialog() {
+    val app = LocalContext.current.applicationContext as PlanLekcjiApp
+    val state by app.updater.updates.collectAsStateWithLifecycle()
+    val dismissed by app.updater.dismissedVersion.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val release = releaseOf(state) ?: return
+    if (release.version == dismissed) return
+
+    val busy = state is UpdateState.Downloading
+    val later = { app.updater.dismissPrompt(release.version) }
+    val download: () -> Unit = { scope.launch { app.updater.downloadAndInstall(release) } }
+
+    AlertDialog(
+        onDismissRequest = { if (!busy) later() },
+        icon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
+        title = { Text(stringResource(R.string.update_dialog_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(stringResource(R.string.update_dialog_text, release.version, BuildConfig.VERSION_NAME))
+                if (release.notes.isNotBlank()) {
+                    Text(
+                        release.notes.take(800),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .heightIn(max = 180.dp)
+                            .verticalScroll(rememberScrollState()),
+                    )
+                }
+                when (val s = state) {
+                    is UpdateState.Downloading -> {
+                        val progress = s.progress
+                        if (progress != null) {
+                            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                        } else {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                    is UpdateState.Installing -> Text(stringResource(R.string.installing), style = MaterialTheme.typography.bodyMedium)
+                    is UpdateState.Failed -> {
+                        Text(updateErrorText(s.reason), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                        if (s.reason == UpdateError.INSTALL_BLOCKED) {
+                            OutlinedButton(onClick = { app.updater.openInstallPermissionSettings() }) {
+                                Text(stringResource(R.string.allow_installing))
+                            }
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+        },
+        confirmButton = {
+            when (val s = state) {
+                is UpdateState.Downloading -> TextButton(onClick = {}, enabled = false) {
+                    val percent = s.progress?.let { " ${(it * 100).toInt()}%" }.orEmpty()
+                    Text(stringResource(R.string.downloading) + percent)
+                }
+                is UpdateState.Installing -> TextButton(onClick = later) { Text(stringResource(R.string.close)) }
+                is UpdateState.Failed -> Button(onClick = download) { Text(stringResource(R.string.try_again)) }
+                else -> Button(onClick = download) { Text(stringResource(R.string.download_and_install)) }
+            }
+        },
+        dismissButton = {
+            if (!busy && state !is UpdateState.Installing) {
+                TextButton(onClick = later) { Text(stringResource(R.string.later)) }
+            }
+        },
+    )
+}
 
 /** Karta „Dostępna nowa wersja” na ekranie głównym (tylko gdy jest co pokazać). */
 @Composable
