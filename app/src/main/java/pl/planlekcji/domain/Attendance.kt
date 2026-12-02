@@ -87,8 +87,8 @@ enum class AttendancePeriod { SEMESTER_1, SEMESTER_2, YEAR }
 
 object AttendanceStats {
 
-    /** Poniżej tego progu (50%) uczeń może nie zostać sklasyfikowany z przedmiotu. */
-    const val CLASSIFICATION_THRESHOLD = 50.0
+    /** Minimalna wymagana frekwencja (75%) - poniżej uczeń może nie zostać sklasyfikowany z przedmiotu. */
+    const val CLASSIFICATION_THRESHOLD = 75.0
 
     fun summarize(entries: List<AttendanceEntry>, period: AttendancePeriod): AttendanceSummary {
         val selected = when (period) {

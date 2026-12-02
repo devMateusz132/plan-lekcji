@@ -183,8 +183,8 @@
     <string name="attendance_only_unexcused">Tylko nieusprawiedliwione</string>
     <string name="attendance_no_absences">Brak nieobecności, spóźnień i zwolnień w tym okresie.</string>
     <string name="attendance_no_unexcused">Brak nieusprawiedliwionych nieobecności w tym okresie.</string>
-    <string name="attendance_risk_title">Poniżej 50% obecności</string>
-    <string name="attendance_risk_text">Przy frekwencji poniżej 50% nauczyciel może nie sklasyfikować z przedmiotu.</string>
+    <string name="attendance_risk_title">Poniżej 75% obecności</string>
+    <string name="attendance_risk_text">Przy frekwencji poniżej 75% nauczyciel może nie sklasyfikować z przedmiotu.</string>
     <string name="attendance_loading">Pobieranie frekwencji z Librusa…</string>
     <string name="attendance_empty">Brak wpisów frekwencji w Librusie.</string>
     <string name="attendance_empty_period">Brak wpisów frekwencji w tym okresie.</string>
