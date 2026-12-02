@@ -14,14 +14,18 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 17
 
-      - uses: gradle/actions/setup-gradle@v4
+      # Podstawowa pamięć podręczna (MIT, na actions/cache) — bez zamkniętego „gradle-actions-caching”,
+      # którego używanie oznacza akceptację osobnych warunków Gradle.
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
 
       - name: Wersja z tagu
         id: version
@@ -65,9 +69,14 @@ jobs:
           git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
           git tag -l --format='%(contents)' "$GITHUB_REF_NAME" | sed '/^-----BEGIN/,$d' > notes.md
           if [ -s notes.md ]; then NOTES=(--notes-file notes.md); else NOTES=(--generate-notes); fi
-          gh release create "$GITHUB_REF_NAME" "$APK" \
-            --title "Plan Lekcji ${{ steps.version.outputs.name }}" \
-            "${NOTES[@]}"
+          # Wydanie już jest (np. opublikowane ręcznie, gdy Actions nie działały) — tylko podmieniamy APK.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$APK" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$APK" \
+              --title "Plan Lekcji ${{ steps.version.outputs.name }}" \
+              "${NOTES[@]}"
+          fi
 
       - name: Usunięcie klucza
         if: always()
