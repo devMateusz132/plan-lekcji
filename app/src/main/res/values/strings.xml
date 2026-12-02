@@ -73,7 +73,12 @@
     <string name="login_email_hint">Adres e-mail konta Librus albo login Synergii, np. 1234567u</string>
     <string name="login_password">Hasło</string>
     <string name="login_button">Zaloguj</string>
-    <string name="login_privacy">Hasło trafia tylko do Librusa i nie jest zapisywane w telefonie. Aplikacja przechowuje jedynie zaszyfrowany token sesji.</string>
+    <string name="login_privacy">Hasło trafia tylko do Librusa i nie jest zapisywane w telefonie. Aplikacja przechowuje jedynie zaszyfrowany token sesji — gdy Librus go unieważni, trzeba będzie zalogować się ponownie.</string>
+    <string name="remember_login">Zapamiętaj logowanie</string>
+    <string name="login_privacy_remember">Login i hasło zostaną zapisane w telefonie, zaszyfrowane kluczem z Android Keystore (klucz nie opuszcza telefonu, inne aplikacje nie mają do nich dostępu). Dzięki temu aplikacja sama zaloguje się ponownie, gdy Librus zakończy sesję. Hasło trafia tylko do Librusa; możesz je zapomnieć w ustawieniach konta.</string>
+    <string name="login_remembered">Logowanie zapamiętane — aplikacja sama odnowi sesję Librusa.</string>
+    <string name="login_not_remembered">Logowanie niezapamiętane — gdy Librus zakończy sesję, trzeba będzie zalogować się ponownie.</string>
+    <string name="forget_login">Zapomnij zapisane hasło</string>
     <string name="choose_account">Wybierz ucznia</string>
     <string name="logged_in_as">Zalogowano</string>
     <string name="sync_now">Synchronizuj teraz</string>

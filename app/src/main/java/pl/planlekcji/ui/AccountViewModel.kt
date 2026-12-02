@@ -29,13 +29,14 @@ class AccountViewModel(
     private val librus: LibrusSync,
     val session: StateFlow<LibrusSession?>,
     val syncStatus: StateFlow<SyncStatus>,
+    val loginRemembered: StateFlow<Boolean>,
 ) : ViewModel() {
 
     private val loginState = MutableStateFlow<LoginState>(LoginState.Idle)
     val login: StateFlow<LoginState> = loginState.asStateFlow()
 
-    fun logIn(email: String, password: String) = runLogin {
-        when (val result = librus.login(email, password)) {
+    fun logIn(identifier: String, password: String, remember: Boolean) = runLogin {
+        when (val result = librus.login(identifier, password, remember)) {
             LibrusSync.LoginResult.Done -> LoginState.Idle
             is LibrusSync.LoginResult.ChooseAccount -> LoginState.ChooseAccount(result.tokens, result.accounts)
         }
@@ -45,6 +46,8 @@ class AccountViewModel(
         librus.finishLogin(tokens, account)
         LoginState.Idle
     }
+
+    fun forgetLogin() = librus.forgetLogin()
 
     fun syncNow() {
         viewModelScope.launch { librus.sync() }
@@ -76,7 +79,7 @@ class AccountViewModel(
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as PlanLekcjiApp
-                AccountViewModel(app.librusSync, app.sessionStore.session, app.syncStatus.status)
+                AccountViewModel(app.librusSync, app.sessionStore.session, app.syncStatus.status, app.credentialStore.saved)
             }
         }
     }

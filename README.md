@@ -28,7 +28,8 @@ Gdy pojawi się nowa wersja, aplikacja zapyta o nią przy wejściu (można też 
 
 ## Prywatność
 
-- Hasło trafia **tylko do Librusa** i nie jest zapisywane w telefonie. Aplikacja przechowuje jedynie token sesji, zaszyfrowany kluczem z Android Keystore; kopia zapasowa aplikacji jest wyłączona.
+- Hasło trafia **tylko do Librusa**. Domyślnie nie jest zapisywane — aplikacja przechowuje jedynie token sesji, zaszyfrowany kluczem z Android Keystore; kopia zapasowa aplikacji jest wyłączona.
+- **„Zapamiętaj logowanie”** (pole przy logowaniu): login i hasło są zapisywane zaszyfrowane AES-256-GCM osobnym kluczem z Android Keystore (klucz nie opuszcza telefonu). Gdy Librus zakończy sesję, aplikacja sama loguje się ponownie. Zapisane dane usuwa „Zapomnij zapisane hasło” w ustawieniach konta albo wylogowanie.
 - Aplikacja łączy się wyłącznie z serwerami Librusa (plan) i GitHuba (sprawdzanie aktualizacji). Nie ma reklam ani analityki.
 - Aktualizacje są podpisane tym samym kluczem co aplikacja — Android nie zainstaluje podrobionego pliku jako aktualizacji.
 

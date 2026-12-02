@@ -42,6 +42,7 @@ enum class LoginMode { PORTAL, SYNERGIA }
 /** Sesja zapisana w SharedPreferences, zaszyfrowana kluczem AES z Android Keystore (klucz nie opuszcza telefonu). */
 class SessionStore(context: Context) {
     private val prefs = context.getSharedPreferences("librus_session", Context.MODE_PRIVATE)
+    private val cipher = KeystoreCipher("plan_lekcji_librus_session")
     private val state = MutableStateFlow(load())
     val session: StateFlow<LibrusSession?> = state.asStateFlow()
 
@@ -55,7 +56,7 @@ class SessionStore(context: Context) {
             session.studentName?.let { put("name", it) }
             put("mode", session.mode.name)
         }.toString()
-        prefs.edit().putString(KEY, KeystoreCipher.encrypt(plain)).apply()
+        prefs.edit().putString(KEY, cipher.encrypt(plain)).apply()
         state.value = session
     }
 
@@ -67,7 +68,7 @@ class SessionStore(context: Context) {
 
     private fun load(): LibrusSession? {
         val encrypted = prefs.getString(KEY, null) ?: return null
-        val plain = KeystoreCipher.decrypt(encrypted) ?: return null
+        val plain = cipher.decrypt(encrypted) ?: return null
         return runCatching {
             val obj = Json.parseToJsonElement(plain) as JsonObject
             LibrusSession(
@@ -89,16 +90,16 @@ class SessionStore(context: Context) {
     }
 }
 
-private object KeystoreCipher {
-    private const val ALIAS = "plan_lekcji_librus_session"
-    private const val TRANSFORMATION = "AES/GCM/NoPadding"
+/** Szyfrowanie AES-256-GCM kluczem z Android Keystore (klucz nie opuszcza telefonu, osobny dla każdego [alias]). */
+internal class KeystoreCipher(private val alias: String) {
+    private val transformation = "AES/GCM/NoPadding"
 
     private fun key(): SecretKey {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (keyStore.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+        (keyStore.getKey(alias, null) as? SecretKey)?.let { return it }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
         generator.init(
-            KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                 .setKeySize(256)
@@ -108,7 +109,7 @@ private object KeystoreCipher {
     }
 
     fun encrypt(plain: String): String {
-        val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key()) }
+        val cipher = Cipher.getInstance(transformation).apply { init(Cipher.ENCRYPT_MODE, key()) }
         val encrypted = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
         return encode(cipher.iv) + ":" + encode(encrypted)
     }
@@ -116,7 +117,7 @@ private object KeystoreCipher {
     /** Null, gdy nie da się odszyfrować (np. klucz usunięty) — wtedy po prostu trzeba zalogować się ponownie. */
     fun decrypt(stored: String): String? = runCatching {
         val (iv, data) = stored.split(":", limit = 2).map { Base64.decode(it, Base64.NO_WRAP) }
-        val cipher = Cipher.getInstance(TRANSFORMATION).apply {
+        val cipher = Cipher.getInstance(transformation).apply {
             init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv))
         }
         String(cipher.doFinal(data), Charsets.UTF_8)

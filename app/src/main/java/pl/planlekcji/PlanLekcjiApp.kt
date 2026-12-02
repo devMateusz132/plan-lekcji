@@ -8,6 +8,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import pl.planlekcji.data.AppDatabase
 import pl.planlekcji.data.ScheduleRepository
+import pl.planlekcji.librus.CredentialStore
 import pl.planlekcji.librus.LibrusClient
 import pl.planlekcji.librus.LibrusSync
 import pl.planlekcji.librus.SessionStore
@@ -23,6 +24,7 @@ class PlanLekcjiApp : Application() {
     val database: AppDatabase by lazy { AppDatabase.create(this) }
     val repository: ScheduleRepository by lazy { ScheduleRepository(database.lessonDao()) }
     val sessionStore: SessionStore by lazy { SessionStore(this) }
+    val credentialStore: CredentialStore by lazy { CredentialStore(this) }
     val syncStatus: SyncStatusStore by lazy { SyncStatusStore(this) }
     val settings: SettingsStore by lazy { SettingsStore(this) }
     val updater: AppUpdater by lazy { AppUpdater(this) }
@@ -30,7 +32,7 @@ class PlanLekcjiApp : Application() {
         // Kroki logowania i synchronizacji trafiają do logu systemowego (tag „Librus”): tylko adresy,
         // kody odpowiedzi i nazwy pól — nigdy login, hasło, tokeny ani ciasteczka.
         val client = LibrusClient(log = { Log.i("Librus", it) })
-        LibrusSync(this, client, sessionStore, syncStatus, repository, settings)
+        LibrusSync(this, client, sessionStore, syncStatus, repository, settings, credentialStore)
     }
 
     override fun onCreate() {

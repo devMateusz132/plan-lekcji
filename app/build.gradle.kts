@@ -36,6 +36,8 @@ android {
 
         // Repozytorium, z którego aplikacja pobiera aktualizacje (GitHub Releases).
         buildConfigField("String", "GITHUB_REPO", "\"${providers.gradleProperty("githubRepo").get()}\"")
+        // Tylko do testów na telefonie: wymusza odnowienie sesji przy każdej synchronizacji.
+        buildConfigField("boolean", "FORCE_SESSION_RENEWAL", providers.gradleProperty("forceSessionRenewal").orElse("false").get())
     }
 
     signingConfigs {

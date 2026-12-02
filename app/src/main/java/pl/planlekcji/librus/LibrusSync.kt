@@ -1,6 +1,8 @@
 package pl.planlekcji.librus
 
 import android.content.Context
+import android.util.Log
+import pl.planlekcji.BuildConfig
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import pl.planlekcji.data.ScheduleRepository
@@ -22,6 +24,7 @@ class LibrusSync(
     private val status: SyncStatusStore,
     private val schedule: ScheduleRepository,
     private val settings: SettingsStore,
+    private val credentials: CredentialStore,
 ) {
     private val mutex = Mutex()
 
@@ -36,11 +39,13 @@ class LibrusSync(
      * Logowanie e-mailem konta Librus albo loginem Synergii (np. 1234567u) — rozpoznajemy po „@”.
      * Rzuca [LibrusException], gdy logowanie się nie uda.
      */
-    suspend fun login(identifier: String, password: String): LoginResult {
+    suspend fun login(identifier: String, password: String, remember: Boolean): LoginResult {
         val id = identifier.trim()
-        if ('@' !in id) return loginSynergia(id, password)
+        if ('@' !in id) return loginSynergia(id, password, remember)
 
         val tokens = client.login(id, password)
+        // Dane zapisujemy od razu po potwierdzeniu przez Librusa — przed pierwszą synchronizacją.
+        rememberLogin(id, password, remember)
         val accounts = client.accounts(tokens.accessToken)
         return when (accounts.size) {
             0 -> throw LibrusException(LibrusErrorKind.NO_STUDENT_ACCOUNTS)
@@ -49,9 +54,10 @@ class LibrusSync(
         }
     }
 
-    private suspend fun loginSynergia(login: String, password: String): LoginResult.Done {
+    private suspend fun loginSynergia(login: String, password: String, remember: Boolean): LoginResult.Done {
         // Sesja Synergii to ciasteczka (zaszyfrowane w SessionStore jak tokeny), nie token API.
         val cookies = client.loginSynergia(login, password)
+        rememberLogin(login, password, remember)
         val name = runCatching { client.me(ApiAuth.SynergiaCookies(cookies)) }.getOrNull()
         start(
             LibrusSession(
@@ -79,8 +85,19 @@ class LibrusSync(
         SyncScheduler.schedulePeriodic(context)
     }
 
+    /**
+     * „Zapamiętaj logowanie”: po udanym logowaniu zapisuje (zaszyfrowane) dane logowania
+     * albo usuwa wcześniej zapisane, gdy pole nie było zaznaczone.
+     */
+    private fun rememberLogin(identifier: String, password: String, remember: Boolean) {
+        if (remember) credentials.save(SavedCredentials(identifier.trim(), password)) else credentials.clear()
+    }
+
+    fun forgetLogin() = credentials.clear()
+
     suspend fun logout() {
         SyncScheduler.cancel(context)
+        credentials.clear()
         sessions.clear()
         status.clear()
         schedule.clearAll() // bez logowania aplikacja nie pokazuje żadnego planu
@@ -148,49 +165,76 @@ class LibrusSync(
         if (sessions.session.value?.studentName != null) null else runCatching { client.me(auth) }.getOrNull()
 
     /**
-     * Wywołuje [block] z ważnym tokenem sesji (portalu albo Synergii): odświeża go, gdy wygasł,
-     * i ponawia raz, gdy serwer go odrzuci. Gdy nie da się odświeżyć — sesja jest kasowana
-     * i aplikacja wraca do ekranu logowania.
+     * Wywołuje [block] z ważną sesją (token portalu albo ciasteczka Synergii). Gdy sesja wygasła:
+     * najpierw zwykłe odświeżenie, a gdy Librus je odrzuci — ciche ponowne logowanie zapamiętanymi
+     * danymi („Zapamiętaj logowanie”). Gdy i to się nie uda, [sync] kasuje sesję i aplikacja
+     * wraca do ekranu logowania.
      */
     private suspend fun <T> withToken(block: suspend (String) -> T): T {
-        var session = sessions.session.value ?: throw LibrusException(LibrusErrorKind.SESSION_EXPIRED)
-        var refreshed = false
-        if (System.currentTimeMillis() > session.expiresAtMillis - 60_000) {
-            session = refreshSession(session)
-            refreshed = true
-        }
-        return try {
-            block(session.accessToken)
-        } catch (e: LibrusException) {
-            if (e.kind != LibrusErrorKind.SESSION_EXPIRED || refreshed) throw e
-            block(refreshSession(session).accessToken)
-        }
+        val session = sessions.session.value ?: throw LibrusException(LibrusErrorKind.SESSION_EXPIRED)
+        return withRenewal(
+            initial = session,
+            // FORCE_SESSION_RENEWAL: tylko w buildzie testowym (-PforceSessionRenewal=true) — sprawdza
+            // ciche ponowne logowanie bez czekania, aż Librus naprawdę zakończy sesję.
+            isExpired = { BuildConfig.FORCE_SESSION_RENEWAL || System.currentTimeMillis() > it.expiresAtMillis - 60_000 },
+            renewals = listOf(::refreshSession, ::relogin),
+            block = { block(it.accessToken) },
+        )
     }
 
     private suspend fun refreshSession(session: LibrusSession): LibrusSession {
-        val updated = try {
-            when (session.mode) {
-                LoginMode.PORTAL -> client.refresh(session.refreshToken).let { tokens ->
-                    session.copy(
-                        accessToken = tokens.accessToken,
-                        refreshToken = tokens.refreshToken,
-                        expiresAtMillis = tokens.expiresAtMillis,
-                    )
-                }
-                LoginMode.SYNERGIA -> session.copy(
-                    accessToken = client.refreshSynergia(session.accessToken),
-                    expiresAtMillis = System.currentTimeMillis() + SYNERGIA_REFRESH_EVERY_MILLIS,
+        Log.i("Librus", "session renewal: refresh")
+        if (BuildConfig.FORCE_SESSION_RENEWAL) throw LibrusException(LibrusErrorKind.SESSION_EXPIRED, "forced (test build)")
+        val updated = when (session.mode) {
+            LoginMode.PORTAL -> client.refresh(session.refreshToken).let { tokens ->
+                session.copy(
+                    accessToken = tokens.accessToken,
+                    refreshToken = tokens.refreshToken,
+                    expiresAtMillis = tokens.expiresAtMillis,
                 )
             }
-        } catch (e: LibrusException) {
-            if (e.kind == LibrusErrorKind.SESSION_EXPIRED) {
-                SyncScheduler.cancel(context)
-                sessions.clear()
-            }
-            throw e
+            LoginMode.SYNERGIA -> session.copy(
+                accessToken = client.refreshSynergia(session.accessToken),
+                expiresAtMillis = System.currentTimeMillis() + SYNERGIA_REFRESH_EVERY_MILLIS,
+            )
         }
         sessions.save(updated)
         return updated
+    }
+
+    /** Ciche ponowne logowanie zapamiętanymi danymi. Bez nich — sesja wygasła. */
+    private suspend fun relogin(session: LibrusSession): LibrusSession {
+        val saved = credentials.load()
+        Log.i("Librus", "session renewal: relogin (remembered=${saved != null})")
+        if (saved == null) throw LibrusException(LibrusErrorKind.SESSION_EXPIRED, "login not remembered")
+        val renewed = try {
+            if ('@' in saved.identifier) {
+                val tokens = client.login(saved.identifier, saved.password)
+                session.copy(
+                    accessToken = tokens.accessToken,
+                    refreshToken = tokens.refreshToken,
+                    expiresAtMillis = tokens.expiresAtMillis,
+                    mode = LoginMode.PORTAL,
+                )
+            } else {
+                session.copy(
+                    accessToken = client.loginSynergia(saved.identifier, saved.password),
+                    refreshToken = "",
+                    expiresAtMillis = System.currentTimeMillis() + SYNERGIA_REFRESH_EVERY_MILLIS,
+                    mode = LoginMode.SYNERGIA,
+                )
+            }
+        } catch (e: LibrusException) {
+            // Zapamiętane hasło już nie działa (np. zmienione w Librusie) — zapominamy je
+            // i prosimy o zalogowanie się ręcznie.
+            if (e.kind == LibrusErrorKind.WRONG_CREDENTIALS) {
+                credentials.clear()
+                throw LibrusException(LibrusErrorKind.SESSION_EXPIRED, "remembered password rejected")
+            }
+            throw e
+        }
+        sessions.save(renewed)
+        return renewed
     }
 
     private companion object {

@@ -14,6 +14,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Checkbox
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
@@ -93,7 +96,10 @@ fun AccountRoute(onBack: (() -> Unit)?, viewModel: AccountViewModel = viewModel(
 
             val current = session
             when {
-                current != null -> LoggedIn(current, status, viewModel::syncNow, viewModel::logOut)
+                current != null -> {
+                    val remembered by viewModel.loginRemembered.collectAsStateWithLifecycle()
+                    LoggedIn(current, status, remembered, viewModel::syncNow, viewModel::forgetLogin, viewModel::logOut)
+                }
                 login is LoginState.ChooseAccount -> {
                     val choose = login as LoginState.ChooseAccount
                     ChooseAccount(choose) { viewModel.chooseAccount(choose.tokens, it) }
@@ -109,9 +115,11 @@ fun AccountRoute(onBack: (() -> Unit)?, viewModel: AccountViewModel = viewModel(
 }
 
 @Composable
-private fun LoginForm(working: Boolean, error: LibrusErrorKind?, onLogin: (String, String) -> Unit) {
+private fun LoginForm(working: Boolean, error: LibrusErrorKind?, onLogin: (String, String, Boolean) -> Unit) {
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
+    // Domyślnie odznaczone — zapisanie hasła w telefonie to świadomy wybór.
+    var remember by rememberSaveable { mutableStateOf(false) }
     val canSubmit = !working && email.isNotBlank() && password.isNotEmpty()
 
     Text(stringResource(R.string.login_intro), style = MaterialTheme.typography.bodyMedium)
@@ -136,13 +144,22 @@ private fun LoginForm(working: Boolean, error: LibrusErrorKind?, onLogin: (Strin
         singleLine = true,
         visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { if (canSubmit) onLogin(email, password) }),
+        keyboardActions = KeyboardActions(onDone = { if (canSubmit) onLogin(email, password, remember) }),
         modifier = Modifier.fillMaxWidth(),
     )
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = remember, role = Role.Checkbox, onValueChange = { remember = it }),
+    ) {
+        Checkbox(checked = remember, onCheckedChange = null)
+        Text(stringResource(R.string.remember_login), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 8.dp))
+    }
     error?.let {
         Text(errorMessage(it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
     }
-    Button(onClick = { onLogin(email, password) }, enabled = canSubmit, modifier = Modifier.fillMaxWidth()) {
+    Button(onClick = { onLogin(email, password, remember) }, enabled = canSubmit, modifier = Modifier.fillMaxWidth()) {
         if (working) {
             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
         } else {
@@ -150,7 +167,7 @@ private fun LoginForm(working: Boolean, error: LibrusErrorKind?, onLogin: (Strin
         }
     }
     Text(
-        stringResource(R.string.login_privacy),
+        stringResource(if (remember) R.string.login_privacy_remember else R.string.login_privacy),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -167,12 +184,24 @@ private fun ChooseAccount(state: LoginState.ChooseAccount, onChoose: (pl.planlek
 }
 
 @Composable
-private fun LoggedIn(session: LibrusSession, status: SyncStatus, onSync: () -> Unit, onLogout: () -> Unit) {
+private fun LoggedIn(
+    session: LibrusSession,
+    status: SyncStatus,
+    remembered: Boolean,
+    onSync: () -> Unit,
+    onForget: () -> Unit,
+    onLogout: () -> Unit,
+) {
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(stringResource(R.string.logged_in_as), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             Text(session.studentName ?: session.accountLogin, style = MaterialTheme.typography.titleLarge)
             Text(syncStatusText(status), style = MaterialTheme.typography.bodyMedium)
+            Text(
+                stringResource(if (remembered) R.string.login_remembered else R.string.login_not_remembered),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             status.error?.let {
                 Text(errorMessage(it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
             }
@@ -180,6 +209,11 @@ private fun LoggedIn(session: LibrusSession, status: SyncStatus, onSync: () -> U
     }
     Button(onClick = onSync, enabled = !status.running, modifier = Modifier.fillMaxWidth()) {
         Text(stringResource(if (status.running) R.string.syncing else R.string.sync_now))
+    }
+    if (remembered) {
+        OutlinedButton(onClick = onForget, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.forget_login))
+        }
     }
     TextButton(onClick = onLogout, modifier = Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.logout))
