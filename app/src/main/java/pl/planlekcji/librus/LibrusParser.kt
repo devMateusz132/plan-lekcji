@@ -7,6 +7,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
+import pl.planlekcji.domain.AttendanceEntry
+import pl.planlekcji.domain.AttendanceKind
 import pl.planlekcji.domain.Lesson
 import pl.planlekcji.domain.LessonStatus
 import java.time.LocalDate
@@ -36,6 +38,9 @@ data class Dictionaries(
     val teachers: Map<String, String> = emptyMap(),
     val classrooms: Map<String, String> = emptyMap(),
 )
+
+/** Typ wpisu frekwencji ze słownika szkoły (`Attendances/Types`). */
+data class AttendanceType(val short: String, val name: String, val kind: AttendanceKind)
 
 /**
  * Parsowanie odpowiedzi JSON portalu i API Librusa. Tolerancyjne: brakujące pola
@@ -235,6 +240,78 @@ object LibrusParser {
             name(obj)?.trim()?.takeIf { it.isNotBlank() }?.let { id to it }
         }.toMap()
     }
+
+    // ---------- frekwencja ----------
+
+    /** `Attendances/Types`: id typu → skrót, nazwa i rodzaj (według typu standardowego Librusa). */
+    fun parseAttendanceTypes(body: String): Map<String, AttendanceType> {
+        val array = root(body)["Types"] as? JsonArray ?: return emptyMap()
+        return array.mapNotNull { element ->
+            val obj = element as? JsonObject ?: return@mapNotNull null
+            val id = obj.str("Id") ?: return@mapNotNull null
+            val standard = (obj["StandardType"] as? JsonObject)?.str("Id")
+            val name = obj.str("Name")?.trim().orEmpty()
+            val short = obj.str("Short")?.trim()?.takeIf { it.isNotBlank() } ?: name.take(3).lowercase()
+            id to AttendanceType(short, name, attendanceKind(standard ?: id))
+        }.toMap()
+    }
+
+    /** `Lessons`: id lekcji (przedmiot + nauczyciel + klasa) → id przedmiotu. */
+    fun parseLessonSubjects(body: String): Map<String, String> {
+        val array = root(body)["Lessons"] as? JsonArray ?: return emptyMap()
+        return array.mapNotNull { element ->
+            val obj = element as? JsonObject ?: return@mapNotNull null
+            val id = obj.str("Id") ?: return@mapNotNull null
+            val subject = (obj["Subject"] as? JsonObject)?.str("Id") ?: return@mapNotNull null
+            id to subject
+        }.toMap()
+    }
+
+    /** `Attendances`: wszystkie wpisy frekwencji ucznia z bieżącego roku szkolnego. */
+    fun parseAttendances(
+        body: String,
+        types: Map<String, AttendanceType>,
+        lessonSubjects: Map<String, String>,
+        subjects: Map<String, String>,
+    ): List<AttendanceEntry> {
+        val array = root(body)["Attendances"] as? JsonArray ?: return emptyList()
+        return array.mapNotNull { element ->
+            val obj = element as? JsonObject ?: return@mapNotNull null
+            val id = obj.str("Id") ?: return@mapNotNull null
+            val date = obj.str("Date")?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }
+                ?: return@mapNotNull null
+            val typeId = (obj["Type"] as? JsonObject)?.str("Id") ?: return@mapNotNull null
+            val type = types[typeId]
+                ?: AttendanceType(short = "?", name = "", kind = attendanceKind(typeId))
+            val subject = (obj["Lesson"] as? JsonObject)?.str("Id")
+                ?.let(lessonSubjects::get)
+                ?.let(subjects::get)
+                ?.takeIf { it.isNotBlank() }
+                ?: OTHER_SUBJECT
+            AttendanceEntry(
+                id = id,
+                date = date,
+                lessonNo = obj.int("LessonNo") ?: 0,
+                subject = subject,
+                kind = type.kind,
+                short = type.short,
+                typeName = type.name,
+                semester = obj.int("Semester")?.takeIf { it == 1 || it == 2 } ?: 1,
+            )
+        }
+    }
+
+    /** Typy standardowe Librusa: 1 nb, 2 sp, 3 u, 4 zw, 100 ob. Własne typy szkoły bez typu standardowego — obecność. */
+    internal fun attendanceKind(standardId: String): AttendanceKind = when (standardId) {
+        "1" -> AttendanceKind.ABSENT
+        "2" -> AttendanceKind.LATE
+        "3" -> AttendanceKind.EXCUSED
+        "4" -> AttendanceKind.RELEASED
+        else -> AttendanceKind.PRESENT
+    }
+
+    /** Wpis bez lekcji (np. wycieczka całej klasy). */
+    const val OTHER_SUBJECT = "Inne"
 
     internal fun parseTime(text: String?): LocalTime? {
         val parts = text?.trim()?.split(":") ?: return null

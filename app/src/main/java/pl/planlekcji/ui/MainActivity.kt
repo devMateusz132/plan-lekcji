@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import pl.planlekcji.ui.theme.isAppInDarkTheme
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
@@ -113,6 +114,7 @@ class MainActivity : ComponentActivity() {
                                 onOpenAccount = { showAccount = true },
                                 onShowDay = { tab = Tab.TODAY },
                             )
+                            Tab.ATTENDANCE -> AttendanceRoute(contentPadding = padding)
                             Tab.SETTINGS -> SettingsRoute(contentPadding = padding, onOpenAccount = { showAccount = true })
                         }
                     }
@@ -185,11 +187,12 @@ class MainActivity : ComponentActivity() {
     private enum class Tab(val label: Int, val icon: ImageVector) {
         TODAY(R.string.tab_today, Icons.Filled.Home),
         WEEK(R.string.tab_week, Icons.Filled.DateRange),
+        ATTENDANCE(R.string.tab_attendance, Icons.Filled.CheckCircle),
         SETTINGS(R.string.tab_settings, Icons.Filled.Settings),
     }
 
     private companion object {
-        const val SYNC_ON_OPEN_AFTER_MILLIS = 30 * 60 * 1000L
+        const val SYNC_ON_OPEN_AFTER_MILLIS = 15 * 60 * 1000L
         // Domyślne przyciemnienie paska nawigacji w trybie przycisków (jak w enableEdgeToEdge).
         val LIGHT_SCRIM = android.graphics.Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
         val DARK_SCRIM = android.graphics.Color.argb(0x80, 0x1b, 0x1b, 0x1b)

@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import pl.planlekcji.data.AppDatabase
+import pl.planlekcji.data.AttendanceRepository
 import pl.planlekcji.data.ScheduleRepository
 import pl.planlekcji.librus.CredentialStore
 import pl.planlekcji.librus.LibrusClient
@@ -15,6 +16,7 @@ import pl.planlekcji.librus.SessionStore
 import pl.planlekcji.librus.SyncStatusStore
 import pl.planlekcji.notify.Notifications
 import pl.planlekcji.notify.SettingsStore
+import pl.planlekcji.sync.SyncScheduler
 import pl.planlekcji.update.AppUpdater
 import pl.planlekcji.widget.WidgetRefresher
 
@@ -23,6 +25,7 @@ class PlanLekcjiApp : Application() {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val database: AppDatabase by lazy { AppDatabase.create(this) }
     val repository: ScheduleRepository by lazy { ScheduleRepository(database.lessonDao()) }
+    val attendance: AttendanceRepository by lazy { AttendanceRepository(database.attendanceDao()) }
     val sessionStore: SessionStore by lazy { SessionStore(this) }
     val credentialStore: CredentialStore by lazy { CredentialStore(this) }
     val syncStatus: SyncStatusStore by lazy { SyncStatusStore(this) }
@@ -32,7 +35,7 @@ class PlanLekcjiApp : Application() {
         // Kroki logowania i synchronizacji trafiają do logu systemowego (tag „Librus”): tylko adresy,
         // kody odpowiedzi i nazwy pól — nigdy login, hasło, tokeny ani ciasteczka.
         val client = LibrusClient(log = { Log.i("Librus", it) })
-        LibrusSync(this, client, sessionStore, syncStatus, repository, settings, credentialStore)
+        LibrusSync(this, client, sessionStore, syncStatus, repository, settings, credentialStore, attendance)
     }
 
     override fun onCreate() {
@@ -44,6 +47,8 @@ class PlanLekcjiApp : Application() {
             if (sessionStore.session.value == null) {
                 repository.clearAll()
                 WidgetRefresher.refresh(this@PlanLekcjiApp)
+            } else {
+                SyncScheduler.migratePeriodic(this@PlanLekcjiApp)
             }
         }
     }

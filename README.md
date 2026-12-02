@@ -1,6 +1,6 @@
 # Plan Lekcji
 
-Aplikacja na Androida do błyskawicznego sprawdzania planu lekcji: **co jest teraz, ile zostało do dzwonka i co dalej** — na widgecie, w powiadomieniu i w aplikacji. Plan, zastępstwa i odwołane lekcje pobiera automatycznie z **Librus Synergia**.
+Aplikacja na Androida do błyskawicznego sprawdzania planu lekcji: **co jest teraz, ile zostało do dzwonka i co dalej** — na widgecie, w powiadomieniu i w aplikacji. Plan, zastępstwa, odwołane lekcje i frekwencję pobiera automatycznie z **Librus Synergia**.
 
 > Aplikacja nie jest związana z Librusem ani przez niego wspierana. Korzysta z tego samego, nieoficjalnego API co aplikacja mobilna Librusa, więc zmiana po stronie Librusa może czasowo zepsuć synchronizację (ostatnio pobrany plan zostaje w telefonie).
 
@@ -9,8 +9,9 @@ Aplikacja na Androida do błyskawicznego sprawdzania planu lekcji: **co jest ter
 - **Widget „Teraz”**: bieżąca lekcja, sala, odliczanie do dzwonka i następna lekcja; na przerwie — co i gdzie za chwilę.
 - **Widget „Lekcje dnia”**: lista lekcji z podświetloną bieżącą, odwołane przekreślone, zastępstwa oznaczone.
 - **Widok dnia i tygodnia** w aplikacji: oś dnia z przerwami, duża karta „Teraz” z odliczaniem, przesuwanie palcem między dniami. Tydzień obraca się do poziomu i mieści cały plan z pełnymi nazwami (można wyłączyć w ustawieniach).
+- **Frekwencja**: łączna frekwencja i z każdego przedmiotu (od najniższej), liczba nieobecności nieusprawiedliwionych i usprawiedliwionych, spóźnień i zwolnień, lista nieobecności dzień po dniu, podział na semestry i ostrzeżenie przy frekwencji poniżej 50%.
 - **Kolory przedmiotów**: każdy przedmiot ma automatycznie swój kolor — ten sam w aplikacji, w tygodniu i na widgetach.
-- **Synchronizacja z Librusem**: bieżący i następny tydzień, co ~6 godzin w tle i przy otwarciu aplikacji.
+- **Synchronizacja z Librusem**: bieżący i następny tydzień planu — w dni szkolne (6–17) co ~godzinę, poza tym co ~3 godziny, w nocy wcale; frekwencja co ~2 / ~6 godzin. W tle tylko z internetem i nie przy słabej baterii; dodatkowo przy otwarciu aplikacji i zakładki „Frekwencja” (przeciągnij w dół, żeby odświeżyć od razu).
 - **Powiadomienia**: o zmianach w planie (zastępstwo, odwołana lekcja, zmiana sali), przypomnienie kilka minut przed lekcją, „lekcja na żywo” z odliczaniem i paskiem postępu całego dnia. Na Androidzie 16 to Live Update — chip z odliczaniem na pasku stanu (na HyperOS 3.1 w Super Island).
 - **Wygląd**: kolory systemu, „Granat i koral” albo AMOLED (czysta czerń); płynne animacje na dzwonku.
 - **Aktualizacje z GitHuba**: przy każdym wejściu aplikacja sprawdza, czy jest nowa wersja — jeśli jest, od razu pyta, czy ją pobrać i zainstalować.
@@ -62,8 +63,8 @@ Logowanie loginem Synergii idzie przez formularz strony Librusa (OAuth, client 4
 
 ### Struktura
 
-- `domain/` — model lekcji, `ScheduleCalculator` (stan „teraz”), `ScheduleDiff` (wykrywanie zmian), `ReminderPlanner`
-- `data/` — Room, `ScheduleRepository`
+- `domain/` — model lekcji, `ScheduleCalculator` (stan „teraz”), `ScheduleDiff` (wykrywanie zmian), `ReminderPlanner`, `AttendanceStats` (frekwencja), `SyncPolicy` (kiedy synchronizować)
+- `data/` — Room, `ScheduleRepository`, `AttendanceRepository`
 - `librus/` — `LibrusClient` (logowanie i API), `LibrusParser`, `PortalHtml`, zaszyfrowana sesja, `LibrusSync`
 - `widget/` — widgety, alarm na najbliższy dzwonek, `WidgetRefresher` (jedno „tyknięcie” planu: widgety, powiadomienie na żywo, przypomnienia)
 - `notify/` — powiadomienia, przypomnienia, ustawienia

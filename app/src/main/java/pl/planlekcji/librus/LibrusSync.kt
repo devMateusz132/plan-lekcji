@@ -5,18 +5,23 @@ import android.util.Log
 import pl.planlekcji.BuildConfig
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import pl.planlekcji.data.AttendanceRepository
 import pl.planlekcji.data.ScheduleRepository
+import pl.planlekcji.domain.AttendanceEntry
+import pl.planlekcji.domain.Lesson
 import pl.planlekcji.domain.ScheduleDiff
+import pl.planlekcji.domain.SyncPolicy
 import pl.planlekcji.notify.Notifications
 import pl.planlekcji.notify.SettingsStore
 import pl.planlekcji.sync.SyncScheduler
 import pl.planlekcji.widget.WidgetRefresher
 import java.time.DayOfWeek
+import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.temporal.TemporalAdjusters
 
-/** Logowanie, wylogowanie i synchronizacja planu z Librusa do lokalnej bazy. */
+/** Logowanie, wylogowanie i synchronizacja planu i frekwencji z Librusa do lokalnej bazy. */
 class LibrusSync(
     private val context: Context,
     private val client: LibrusClient,
@@ -25,6 +30,7 @@ class LibrusSync(
     private val schedule: ScheduleRepository,
     private val settings: SettingsStore,
     private val credentials: CredentialStore,
+    private val attendance: AttendanceRepository,
 ) {
     private val mutex = Mutex()
 
@@ -81,7 +87,8 @@ class LibrusSync(
         sessions.save(session)
         status.clear()
         schedule.clearAll()
-        sync()
+        attendance.clear()
+        sync(forceAttendance = true)
         SyncScheduler.schedulePeriodic(context)
     }
 
@@ -101,42 +108,68 @@ class LibrusSync(
         sessions.clear()
         status.clear()
         schedule.clearAll() // bez logowania aplikacja nie pokazuje żadnego planu
+        attendance.clear()
         WidgetRefresher.refresh(context)
     }
 
     /**
-     * Pobiera bieżący i następny tydzień. Zwraca null przy sukcesie albo rodzaj błędu
+     * Synchronizacja w tle: łączy się z Librusem tylko wtedy, gdy według [SyncPolicy]
+     * plan albo frekwencja są już nieświeże (w nocy wcale). Zwraca null, gdy nic nie robiła.
+     */
+    suspend fun syncIfDue(): LibrusErrorKind? {
+        if (sessions.session.value == null) return null
+        val now = LocalDateTime.now()
+        val current = status.status.value
+        val timetableDue = SyncPolicy.timetableDue(now, since(current.lastSuccessAtMillis))
+        val attendanceDue = SyncPolicy.attendanceDue(now, since(current.attendanceAtMillis))
+        if (!timetableDue && !attendanceDue) return null
+        return sync()
+    }
+
+    /**
+     * Pobiera bieżący i następny tydzień planu, a frekwencję — gdy [forceAttendance] albo gdy
+     * według [SyncPolicy] jest nieświeża. Zwraca null przy sukcesie albo rodzaj błędu planu
      * (zapisany też w [SyncStatusStore]). Przy błędzie zostaje ostatnio pobrany plan.
      */
-    suspend fun sync(): LibrusErrorKind? = mutex.withLock {
+    suspend fun sync(forceAttendance: Boolean = false): LibrusErrorKind? = mutex.withLock {
         val session = sessions.session.value ?: return null
         status.started()
+        val withAttendance = forceAttendance ||
+            SyncPolicy.attendanceDue(LocalDateTime.now(), since(status.status.value.attendanceAtMillis)) ||
+            status.status.value.attendanceAtMillis == null
         try {
             val monday = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-            val (lessons, name) = when (session.mode) {
+            val fetched = when (session.mode) {
                 // E-mail: token portalu → świeży token konta ucznia → plan.
                 LoginMode.PORTAL -> {
                     val account = withToken { client.freshAccount(it, session.accountLogin) }
                     val apiToken = account.accessToken
                         ?: throw LibrusException(LibrusErrorKind.UNEXPECTED, "fresh account without token")
-                    val auth = ApiAuth.Bearer(apiToken)
-                    download(auth, monday) to (account.studentName ?: nameIfMissing(auth))
+                    fetch(ApiAuth.Bearer(apiToken), monday, withAttendance, knownName = account.studentName)
                 }
                 // Login Synergii: ciasteczka sesji → plan z gateway API Synergii.
                 LoginMode.SYNERGIA -> withToken { cookies ->
-                    val auth = ApiAuth.SynergiaCookies(cookies)
-                    download(auth, monday) to nameIfMissing(auth)
+                    fetch(ApiAuth.SynergiaCookies(cookies), monday, withAttendance, knownName = null)
                 }
             }
 
             val previous = schedule.getLessons(monday, monday.plusDays(13))
-            schedule.replaceLessons(monday, monday.plusDays(13), lessons)
+            schedule.replaceLessons(monday, monday.plusDays(13), fetched.lessons)
             if (settings.settings.value.changes) {
-                Notifications.showChanges(context, ScheduleDiff.compute(previous, lessons, LocalDateTime.now()))
+                Notifications.showChanges(context, ScheduleDiff.compute(previous, fetched.lessons, LocalDateTime.now()))
+            }
+
+            when (val result = fetched.attendance) {
+                null -> Unit
+                is AttendanceResult.Loaded -> {
+                    attendance.replace(result.entries)
+                    status.attendanceSucceeded(System.currentTimeMillis())
+                }
+                is AttendanceResult.Failed -> status.attendanceFailed(result.kind)
             }
 
             sessions.session.value?.let { current ->
-                if (current.studentName == null && name != null) sessions.save(current.copy(studentName = name))
+                if (current.studentName == null && fetched.name != null) sessions.save(current.copy(studentName = fetched.name))
             }
             status.succeeded(System.currentTimeMillis())
             WidgetRefresher.refresh(context)
@@ -156,10 +189,31 @@ class LibrusSync(
         }
     }
 
-    private suspend fun download(auth: ApiAuth, monday: LocalDate) =
-        client.dictionaries(auth).let { dictionaries ->
-            client.timetable(auth, monday, dictionaries) + client.timetable(auth, monday.plusWeeks(1), dictionaries)
+    private sealed interface AttendanceResult {
+        data class Loaded(val entries: List<AttendanceEntry>) : AttendanceResult
+        data class Failed(val kind: LibrusErrorKind) : AttendanceResult
+    }
+
+    private class Fetched(val lessons: List<Lesson>, val name: String?, val attendance: AttendanceResult?)
+
+    private suspend fun fetch(auth: ApiAuth, monday: LocalDate, withAttendance: Boolean, knownName: String?): Fetched {
+        val dictionaries = client.dictionaries(auth)
+        val lessons = client.timetable(auth, monday, dictionaries) +
+            client.timetable(auth, monday.plusWeeks(1), dictionaries)
+        // Frekwencja nie może zepsuć planu: jej błąd (np. szkoła ją ukrywa) zapisujemy osobno.
+        // Tylko wygasła sesja wychodzi wyżej, żeby odnowić ją i spróbować jeszcze raz.
+        val attendanceResult = if (!withAttendance) null else try {
+            AttendanceResult.Loaded(client.attendance(auth, dictionaries.subjects))
+        } catch (e: LibrusException) {
+            if (e.kind == LibrusErrorKind.SESSION_EXPIRED) throw e
+            Log.i("Librus", "attendance failed: ${e.kind}")
+            AttendanceResult.Failed(e.kind)
         }
+        return Fetched(lessons, knownName ?: nameIfMissing(auth), attendanceResult)
+    }
+
+    private fun since(millis: Long?): Duration? =
+        millis?.let { Duration.ofMillis((System.currentTimeMillis() - it).coerceAtLeast(0)) }
 
     private suspend fun nameIfMissing(auth: ApiAuth): String? =
         if (sessions.session.value?.studentName != null) null else runCatching { client.me(auth) }.getOrNull()

@@ -340,7 +340,14 @@ class LibrusClient(private val log: (String) -> Unit = {}) {
         LibrusParser.parseTimetable(apiGet(auth, "Timetables?weekStart=$weekStart"), dictionaries)
     }
 
-    /** Brak słownika (np. szkoła ukrywa listę sal) nie przerywa synchronizacji — zostaną same identyfikatory. */
+    /** Cała frekwencja ucznia z bieżącego roku szkolnego (3 zapytania: typy, lekcje, wpisy). */
+    suspend fun attendance(auth: ApiAuth, subjects: Map<String, String>) = io {
+        val types = LibrusParser.parseAttendanceTypes(apiGet(auth, "Attendances/Types"))
+        val lessonSubjects = optionalDictionary { LibrusParser.parseLessonSubjects(apiGet(auth, "Lessons")) }
+        LibrusParser.parseAttendances(apiGet(auth, "Attendances"), types, lessonSubjects, subjects)
+    }
+
+    /** Brak słownika (np. szkoła ukrywa listę sal)nie przerywa synchronizacji — zostaną same identyfikatory. */
     private inline fun optionalDictionary(load: () -> Map<String, String>): Map<String, String> =
         try {
             load()
