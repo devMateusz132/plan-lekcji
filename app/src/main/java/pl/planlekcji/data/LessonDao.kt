@@ -5,6 +5,8 @@ import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
+import java.time.DayOfWeek
+import java.time.LocalDate
 
 @Dao
 abstract class LessonDao {
@@ -18,8 +20,8 @@ abstract class LessonDao {
     @Query("SELECT COUNT(*) FROM lessons WHERE epochDay BETWEEN :fromDay AND :toDay")
     abstract suspend fun countRange(fromDay: Long, toDay: Long): Int
 
-    /** Każda para przedmiot - sala z Librusa (sala null, gdy Librus jej nie podał). */
-    @Query("SELECT DISTINCT subject, room FROM lessons ORDER BY subject")
+    /** Przedmiot, sala z Librusa (null, gdy jej nie podał) i dzień - do ekranu przypisywania sal. */
+    @Query("SELECT DISTINCT subject, room, epochDay FROM lessons ORDER BY subject")
     abstract fun observeSubjectRooms(): Flow<List<SubjectRoom>>
 
     @Query("DELETE FROM lessons WHERE epochDay BETWEEN :fromDay AND :toDay")
@@ -40,4 +42,6 @@ abstract class LessonDao {
 }
 
 /** Wynik [LessonDao.observeSubjectRooms]. */
-data class SubjectRoom(val subject: String, val room: String?)
+data class SubjectRoom(val subject: String, val room: String?, val epochDay: Long) {
+    val dayOfWeek: DayOfWeek get() = LocalDate.ofEpochDay(epochDay).dayOfWeek
+}

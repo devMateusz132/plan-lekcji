@@ -13,7 +13,7 @@ Aplikacja na Androida do błyskawicznego sprawdzania planu lekcji: **co jest ter
 - **Kolory przedmiotów**: każdy przedmiot ma automatycznie swój kolor — ten sam w aplikacji, w tygodniu i na widgetach.
 - **Synchronizacja z Librusem**: bieżący i następny tydzień planu — w dni szkolne (6–17) co ~godzinę, poza tym co ~3 godziny, w nocy wcale; frekwencja co ~2 / ~6 godzin. W tle tylko z internetem i nie przy słabej baterii; dodatkowo przy otwarciu aplikacji i zakładki „Frekwencja” (przeciągnij w dół, żeby odświeżyć od razu).
 - **Powiadomienia**: o zmianach w planie (zastępstwo, odwołana lekcja, zmiana sali), przypomnienie kilka minut przed lekcją, „lekcja na żywo” z odliczaniem i paskiem postępu całego dnia. Na Androidzie 16 to Live Update — chip z odliczaniem na pasku stanu (na HyperOS 3.1 w Super Island).
-- **Sale przedmiotów**: w ustawieniach można przypisać salę do przedmiotu (np. 107 albo F1-110). Przypisana sala pokazuje się w planie, na widgetach i w powiadomieniach zamiast sali z Librusa; przy zastępstwie zostaje sala podana przez Librusa.
+- **Sale przedmiotów**: w ustawieniach można przypisać salę do przedmiotu (np. 107 albo F1-110), jedną na cały tydzień albo osobno na każdy dzień (np. poniedziałek 107, środa 207, piątek 305). Przypisana sala pokazuje się w planie, na widgetach i w powiadomieniach zamiast sali z Librusa; przy zastępstwie zostaje sala podana przez Librusa.
 - **Wygląd**: kolory systemu, „Granat i koral” albo AMOLED (czysta czerń); płynne animacje na dzwonku.
 - **Aktualizacje z GitHuba**: przy każdym wejściu aplikacja sprawdza, czy jest nowa wersja — jeśli jest, od razu pyta, czy ją pobrać i zainstalować.
 

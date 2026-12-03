@@ -1,9 +1,25 @@
 package pl.planlekcji.domain
 
+import java.time.DayOfWeek
+
 /**
- * Sale przypisane przez ucznia do przedmiotów (Ustawienia - Sale przedmiotów).
+ * Sale przypisane przez ucznia do jednego przedmiotu.
  *
- * Przypisana sala zastępuje salę z Librusa w zwykłych i odwołanych lekcjach.
+ * [everyDay] obowiązuje w każdy dzień, a [byDay] nadpisuje ją w wybrane dni tygodnia
+ * (np. matematyka w poniedziałek w 107, w środę w 207). Sale nie zmieniają się z tygodnia na tydzień.
+ */
+data class SubjectRooms(
+    val everyDay: String? = null,
+    val byDay: Map<DayOfWeek, String> = emptyMap(),
+) {
+    fun roomOn(day: DayOfWeek): String? = byDay[day] ?: everyDay
+    val isEmpty: Boolean get() = everyDay == null && byDay.isEmpty()
+}
+
+/**
+ * Sale przypisane w ustawieniach (Ustawienia - Sale przedmiotów).
+ *
+ * Kolejność: sala z danego dnia tygodnia, potem sala na każdy dzień, a bez przypisania sala z Librusa.
  * W zastępstwie wygrywa sala z Librusa, bo to ona mówi, gdzie lekcja faktycznie się odbędzie;
  * przypisana sala trafia tam tylko wtedy, gdy Librus żadnej nie podał.
  */
@@ -15,11 +31,11 @@ object RoomAssignments {
     /** Sala wpisana przez ucznia: bez spacji na brzegach, pusta oznacza brak przypisania. */
     fun normalizeRoom(room: String): String? = room.trim().takeIf { it.isNotEmpty() }
 
-    fun apply(lessons: List<Lesson>, assignments: Map<String, String>): List<Lesson> {
+    fun apply(lessons: List<Lesson>, assignments: Map<String, SubjectRooms>): List<Lesson> {
         if (assignments.isEmpty()) return lessons
-        val byKey = assignments.entries.associate { (subject, room) -> key(subject) to room }
+        val byKey = assignments.mapKeys { (subject, _) -> key(subject) }
         return lessons.map { lesson ->
-            val assigned = byKey[key(lesson.subject)] ?: return@map lesson
+            val assigned = byKey[key(lesson.subject)]?.roomOn(lesson.date.dayOfWeek) ?: return@map lesson
             val keepLibrus = lesson.status == LessonStatus.SUBSTITUTION && lesson.room != null
             if (keepLibrus || lesson.room == assigned) lesson else lesson.copy(room = assigned)
         }

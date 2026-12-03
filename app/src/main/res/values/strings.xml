@@ -114,7 +114,9 @@
     <string name="rooms_row">Sale przedmiotów</string>
     <string name="rooms_assigned_count">Przypisano %1$d z %2$d przedmiotów</string>
     <string name="rooms_no_subjects">Przedmioty pojawią się po synchronizacji z Librusem.</string>
-    <string name="rooms_description">Przypisana sala pokazuje się w planie, widgetach i powiadomieniach zamiast sali z Librusa. Przy zastępstwie zostaje sala podana przez Librusa.</string>
+    <string name="rooms_description">Przypisana sala pokazuje się w planie, widgetach i powiadomieniach zamiast sali z Librusa. Jeśli przedmiot jest w różne dni w różnych salach, włącz w nim „Różne sale w różne dni”. Przy zastępstwie zostaje sala podana przez Librusa.</string>
+    <string name="rooms_per_day">Różne sale w różne dni</string>
+    <string name="rooms_other_days">inne dni %1$s</string>
     <string name="rooms_from_librus">Librus: %1$s</string>
     <string name="rooms_none">brak sali</string>
     <string name="rooms_field">Sala</string>
