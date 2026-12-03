@@ -173,6 +173,17 @@ object LibrusParser {
         return personName(user)
     }
 
+    /** Klasa ucznia z `Classes`: numer i symbol, np. 4 i „Tc” → „4Tc” (null, gdy ich brak). */
+    fun parseClass(body: String): String? {
+        val root = root(body)
+        val cls = root["Class"] as? JsonObject
+            ?: (root["Classes"] as? JsonArray)?.firstOrNull() as? JsonObject
+            ?: return null
+        val number = cls.str("Number")?.trim().orEmpty()
+        val symbol = cls.str("Symbol")?.trim().orEmpty()
+        return (number + symbol).takeIf { symbol.isNotEmpty() }
+    }
+
     fun parseTimetable(body: String, dictionaries: Dictionaries): List<Lesson> {
         val timetable = root(body)["Timetable"] as? JsonObject ?: return emptyList()
         val lessons = mutableListOf<Lesson>()

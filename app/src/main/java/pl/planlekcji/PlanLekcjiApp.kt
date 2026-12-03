@@ -8,7 +8,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import pl.planlekcji.data.AppDatabase
 import pl.planlekcji.data.AttendanceRepository
-import pl.planlekcji.data.RoomAssignmentStore
+import pl.planlekcji.data.RoomPresetDownloader
+import pl.planlekcji.data.RoomPresetStore
 import pl.planlekcji.data.ScheduleRepository
 import pl.planlekcji.librus.CredentialStore
 import pl.planlekcji.librus.LibrusClient
@@ -25,8 +26,8 @@ import pl.planlekcji.widget.WidgetRefresher
 class PlanLekcjiApp : Application() {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val database: AppDatabase by lazy { AppDatabase.create(this) }
-    val roomAssignments: RoomAssignmentStore by lazy { RoomAssignmentStore(this) }
-    val repository: ScheduleRepository by lazy { ScheduleRepository(database.lessonDao(), roomAssignments) }
+    val roomPresets: RoomPresetStore by lazy { RoomPresetStore(this) }
+    val repository: ScheduleRepository by lazy { ScheduleRepository(database.lessonDao(), roomPresets) }
     val attendance: AttendanceRepository by lazy { AttendanceRepository(database.attendanceDao()) }
     val sessionStore: SessionStore by lazy { SessionStore(this) }
     val credentialStore: CredentialStore by lazy { CredentialStore(this) }
@@ -37,13 +38,17 @@ class PlanLekcjiApp : Application() {
         // Kroki logowania i synchronizacji trafiają do logu systemowego (tag „Librus”): tylko adresy,
         // kody odpowiedzi i nazwy pól — nigdy login, hasło, tokeny ani ciasteczka.
         val client = LibrusClient(log = { Log.i("Librus", it) })
-        LibrusSync(this, client, sessionStore, syncStatus, repository, settings, credentialStore, attendance)
+        val presetDownloader = RoomPresetDownloader(log = { Log.i("Librus", it) })
+        LibrusSync(this, client, sessionStore, syncStatus, repository, settings, credentialStore, attendance, roomPresets, presetDownloader)
     }
 
     override fun onCreate() {
         super.onCreate()
         Notifications.createChannels(this)
         appScope.launch {
+            // Ręczne sale z wersji 0.7.3-0.7.4 zastąpiła rozpiska klasy.
+            deleteSharedPreferences("room_assignments")
+            deleteSharedPreferences("room_assignments_days")
             // Logowanie jest wymagane: bez konta Librus nie pokazujemy żadnego planu
             // (także przykładowego ze starszych wersji), widgety proszą o zalogowanie.
             if (sessionStore.session.value == null) {

@@ -122,7 +122,7 @@ fun SettingsRoute(contentPadding: PaddingValues, onOpenAccount: () -> Unit) {
 
             ThemePicker()
 
-            RoomAssignmentsSection()
+            RoomPresetSection()
 
             Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
 

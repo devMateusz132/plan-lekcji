@@ -111,19 +111,18 @@
     <string name="open_settings">Otwórz ustawienia</string>
 
     <string name="rooms_title">Sale</string>
-    <string name="rooms_row">Sale przedmiotów</string>
-    <string name="rooms_assigned_count">Przypisano %1$d z %2$d przedmiotów</string>
-    <string name="rooms_no_subjects">Przedmioty pojawią się po synchronizacji z Librusem.</string>
-    <string name="rooms_description">Przypisana sala pokazuje się w planie, widgetach i powiadomieniach zamiast sali z Librusa. Jeśli przedmiot jest w różne dni w różnych salach, włącz w nim „Różne sale w różne dni”. Przy zastępstwie zostaje sala podana przez Librusa.</string>
-    <string name="rooms_per_day">Różne sale w różne dni</string>
-    <string name="rooms_other_days">inne dni %1$s</string>
-    <string name="rooms_from_librus">Librus: %1$s</string>
-    <string name="rooms_none">brak sali</string>
-    <string name="rooms_field">Sala</string>
-    <string name="rooms_field_hint">np. 107 albo F1-110</string>
-    <string name="rooms_remove">Usuń</string>
-    <string name="save">Zapisz</string>
-    <string name="cancel">Anuluj</string>
+    <string name="rooms_preset">Sale z rozpiski klasy</string>
+    <string name="rooms_preset_description">Sale z rozpiski szkoły zamiast sal z Librusa, w planie, widgetach i powiadomieniach. Przy zastępstwie zostaje sala podana przez Librusa.</string>
+    <string name="rooms_class_unknown">Klasa pojawi się po synchronizacji z Librusem.</string>
+    <string name="rooms_class_unsupported">Niewspierana klasa: %1$s. Sale są takie, jak w Librusie.</string>
+    <string name="rooms_class">Klasa %1$s</string>
+    <string name="rooms_group">Grupa %1$d</string>
+    <string name="rooms_updated">rozpiska z %1$s</string>
+    <string name="rooms_not_loaded">Rozpiska jeszcze nie pobrana.</string>
+    <string name="rooms_error">Nie udało się pobrać rozpiski: %1$s</string>
+    <string name="rooms_checked">Sprawdzono: %1$s</string>
+    <string name="rooms_refresh">Odśwież rozpiskę</string>
+    <string name="rooms_refreshing">Odświeżanie…</string>
 
     <string name="updates_title">Aktualizacje</string>
     <string name="update_dialog_title">Dostępna aktualizacja</string>

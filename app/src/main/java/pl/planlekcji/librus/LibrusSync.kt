@@ -6,6 +6,8 @@ import pl.planlekcji.BuildConfig
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import pl.planlekcji.data.AttendanceRepository
+import pl.planlekcji.data.RoomPresetDownloader
+import pl.planlekcji.data.RoomPresetStore
 import pl.planlekcji.data.ScheduleRepository
 import pl.planlekcji.domain.AttendanceEntry
 import pl.planlekcji.domain.Lesson
@@ -31,6 +33,8 @@ class LibrusSync(
     private val settings: SettingsStore,
     private val credentials: CredentialStore,
     private val attendance: AttendanceRepository,
+    private val presets: RoomPresetStore,
+    private val presetDownloader: RoomPresetDownloader,
 ) {
     private val mutex = Mutex()
 
@@ -88,6 +92,7 @@ class LibrusSync(
         status.clear()
         schedule.clearAll()
         attendance.clear()
+        presets.clear()
         sync(forceAttendance = true)
         SyncScheduler.schedulePeriodic(context)
     }
@@ -109,6 +114,7 @@ class LibrusSync(
         status.clear()
         schedule.clearAll() // bez logowania aplikacja nie pokazuje żadnego planu
         attendance.clear()
+        presets.clear()
         WidgetRefresher.refresh(context)
     }
 
@@ -131,7 +137,7 @@ class LibrusSync(
      * według [SyncPolicy] jest nieświeża. Zwraca null przy sukcesie albo rodzaj błędu planu
      * (zapisany też w [SyncStatusStore]). Przy błędzie zostaje ostatnio pobrany plan.
      */
-    suspend fun sync(forceAttendance: Boolean = false): LibrusErrorKind? = mutex.withLock {
+    suspend fun sync(forceAttendance: Boolean = false, forcePreset: Boolean = false): LibrusErrorKind? = mutex.withLock {
         val session = sessions.session.value ?: return null
         status.started()
         val withAttendance = forceAttendance ||
@@ -145,18 +151,21 @@ class LibrusSync(
                     val account = withToken { client.freshAccount(it, session.accountLogin) }
                     val apiToken = account.accessToken
                         ?: throw LibrusException(LibrusErrorKind.UNEXPECTED, "fresh account without token")
-                    fetch(ApiAuth.Bearer(apiToken), monday, withAttendance, knownName = account.studentName)
+                    fetch(ApiAuth.Bearer(apiToken), monday, withAttendance, knownName = account.studentName, forcePreset)
                 }
                 // Login Synergii: ciasteczka sesji → plan z gateway API Synergii.
                 LoginMode.SYNERGIA -> withToken { cookies ->
-                    fetch(ApiAuth.SynergiaCookies(cookies), monday, withAttendance, knownName = null)
+                    fetch(ApiAuth.SynergiaCookies(cookies), monday, withAttendance, knownName = null, forcePreset)
                 }
             }
+
+            fetched.className?.let { presets.classChecked(it, System.currentTimeMillis()) }
+            refreshPresetIfDue(forcePreset)
 
             val previous = schedule.getLibrusLessons(monday, monday.plusDays(13))
             schedule.replaceLessons(monday, monday.plusDays(13), fetched.lessons)
             if (settings.settings.value.changes) {
-                // Porównujemy plan tak, jak go widać w aplikacji (z salami przypisanymi w ustawieniach).
+                // Porównujemy plan tak, jak go widać w aplikacji (z salami z rozpiski).
                 val changes = ScheduleDiff.compute(schedule.withRooms(previous), schedule.withRooms(fetched.lessons), LocalDateTime.now())
                 Notifications.showChanges(context, changes)
             }
@@ -196,9 +205,15 @@ class LibrusSync(
         data class Failed(val kind: LibrusErrorKind) : AttendanceResult
     }
 
-    private class Fetched(val lessons: List<Lesson>, val name: String?, val attendance: AttendanceResult?)
+    private class Fetched(val lessons: List<Lesson>, val name: String?, val attendance: AttendanceResult?, val className: String?)
 
-    private suspend fun fetch(auth: ApiAuth, monday: LocalDate, withAttendance: Boolean, knownName: String?): Fetched {
+    private suspend fun fetch(
+        auth: ApiAuth,
+        monday: LocalDate,
+        withAttendance: Boolean,
+        knownName: String?,
+        forceClass: Boolean,
+    ): Fetched {
         val dictionaries = client.dictionaries(auth)
         val lessons = client.timetable(auth, monday, dictionaries) +
             client.timetable(auth, monday.plusWeeks(1), dictionaries)
@@ -211,7 +226,34 @@ class LibrusSync(
             Log.i("Librus", "attendance failed: ${e.kind}")
             AttendanceResult.Failed(e.kind)
         }
-        return Fetched(lessons, knownName ?: nameIfMissing(auth), attendanceResult)
+        return Fetched(lessons, knownName ?: nameIfMissing(auth), attendanceResult, classIfDue(auth, forceClass))
+    }
+
+    /** Klasę sprawdzamy raz na dobę (i przy „Odśwież rozpiskę”); jej błąd nie psuje synchronizacji planu. */
+    private suspend fun classIfDue(auth: ApiAuth, force: Boolean): String? {
+        val checkedAt = presets.state.value.classCheckedAtMillis
+        if (!force && checkedAt != null && System.currentTimeMillis() - checkedAt < CLASS_CHECK_MILLIS) return null
+        return try {
+            client.studentClass(auth)
+        } catch (e: LibrusException) {
+            if (e.kind == LibrusErrorKind.SESSION_EXPIRED) throw e
+            Log.i("Librus", "class failed: ${e.kind}")
+            null
+        }
+    }
+
+    /** Rozpiskę sal z GitHuba pobieramy co kilka godzin (i od razu po zmianie klasy albo na prośbę). */
+    private suspend fun refreshPresetIfDue(force: Boolean) {
+        val state = presets.state.value
+        val className = state.className ?: return
+        val checkedAt = state.presetCheckedAtMillis
+        if (!force && checkedAt != null && System.currentTimeMillis() - checkedAt < PRESET_CHECK_MILLIS) return
+        val now = System.currentTimeMillis()
+        when (val result = presetDownloader.download(className)) {
+            is RoomPresetDownloader.Result.Loaded -> presets.presetDownloaded(result.text, result.preset, now)
+            RoomPresetDownloader.Result.Missing -> presets.presetMissing(now)
+            is RoomPresetDownloader.Result.Failed -> presets.presetFailed(result.reason, now)
+        }
     }
 
     private fun since(millis: Long?): Duration? =
@@ -296,5 +338,7 @@ class LibrusSync(
     private companion object {
         /** Sesję Synergii odświeżamy (jak strona) przed synchronizacją, jeśli minęło tyle czasu. */
         const val SYNERGIA_REFRESH_EVERY_MILLIS = 20 * 60 * 1000L
+        const val CLASS_CHECK_MILLIS = 24 * 60 * 60 * 1000L
+        const val PRESET_CHECK_MILLIS = 3 * 60 * 60 * 1000L
     }
 }

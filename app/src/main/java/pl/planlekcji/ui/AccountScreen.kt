@@ -249,7 +249,7 @@ fun syncStatusText(status: SyncStatus): String = when {
     else -> stringResource(R.string.never_synced)
 }
 
-private fun formatSyncTime(millis: Long): String {
+fun formatSyncTime(millis: Long): String {
     val time = java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneId.systemDefault())
     val today = java.time.LocalDate.now()
     val clock = pl.planlekcji.domain.TimeFormat.time(time.toLocalTime())
