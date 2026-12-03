@@ -8,6 +8,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import pl.planlekcji.data.AppDatabase
 import pl.planlekcji.data.AttendanceRepository
+import pl.planlekcji.data.RoomAssignmentStore
 import pl.planlekcji.data.ScheduleRepository
 import pl.planlekcji.librus.CredentialStore
 import pl.planlekcji.librus.LibrusClient
@@ -24,7 +25,8 @@ import pl.planlekcji.widget.WidgetRefresher
 class PlanLekcjiApp : Application() {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val database: AppDatabase by lazy { AppDatabase.create(this) }
-    val repository: ScheduleRepository by lazy { ScheduleRepository(database.lessonDao()) }
+    val roomAssignments: RoomAssignmentStore by lazy { RoomAssignmentStore(this) }
+    val repository: ScheduleRepository by lazy { ScheduleRepository(database.lessonDao(), roomAssignments) }
     val attendance: AttendanceRepository by lazy { AttendanceRepository(database.attendanceDao()) }
     val sessionStore: SessionStore by lazy { SessionStore(this) }
     val credentialStore: CredentialStore by lazy { CredentialStore(this) }

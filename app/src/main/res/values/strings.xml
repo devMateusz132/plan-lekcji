@@ -110,6 +110,19 @@
     <string name="notifications_blocked">Powiadomienia dla Planu Lekcji są wyłączone w ustawieniach telefonu.</string>
     <string name="open_settings">Otwórz ustawienia</string>
 
+    <string name="rooms_title">Sale</string>
+    <string name="rooms_row">Sale przedmiotów</string>
+    <string name="rooms_assigned_count">Przypisano %1$d z %2$d przedmiotów</string>
+    <string name="rooms_no_subjects">Przedmioty pojawią się po synchronizacji z Librusem.</string>
+    <string name="rooms_description">Przypisana sala pokazuje się w planie, widgetach i powiadomieniach zamiast sali z Librusa. Przy zastępstwie zostaje sala podana przez Librusa.</string>
+    <string name="rooms_from_librus">Librus: %1$s</string>
+    <string name="rooms_none">brak sali</string>
+    <string name="rooms_field">Sala</string>
+    <string name="rooms_field_hint">np. 107 albo F1-110</string>
+    <string name="rooms_remove">Usuń</string>
+    <string name="save">Zapisz</string>
+    <string name="cancel">Anuluj</string>
+
     <string name="updates_title">Aktualizacje</string>
     <string name="update_dialog_title">Dostępna aktualizacja</string>
     <string name="update_dialog_text">Wersja %1$s jest gotowa do pobrania (masz %2$s). Pobrać i zainstalować teraz?</string>

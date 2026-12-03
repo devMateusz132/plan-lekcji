@@ -153,10 +153,12 @@ class LibrusSync(
                 }
             }
 
-            val previous = schedule.getLessons(monday, monday.plusDays(13))
+            val previous = schedule.getLibrusLessons(monday, monday.plusDays(13))
             schedule.replaceLessons(monday, monday.plusDays(13), fetched.lessons)
             if (settings.settings.value.changes) {
-                Notifications.showChanges(context, ScheduleDiff.compute(previous, fetched.lessons, LocalDateTime.now()))
+                // Porównujemy plan tak, jak go widać w aplikacji (z salami przypisanymi w ustawieniach).
+                val changes = ScheduleDiff.compute(schedule.withRooms(previous), schedule.withRooms(fetched.lessons), LocalDateTime.now())
+                Notifications.showChanges(context, changes)
             }
 
             when (val result = fetched.attendance) {

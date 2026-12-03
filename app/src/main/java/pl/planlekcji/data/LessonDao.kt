@@ -18,6 +18,10 @@ abstract class LessonDao {
     @Query("SELECT COUNT(*) FROM lessons WHERE epochDay BETWEEN :fromDay AND :toDay")
     abstract suspend fun countRange(fromDay: Long, toDay: Long): Int
 
+    /** Każda para przedmiot - sala z Librusa (sala null, gdy Librus jej nie podał). */
+    @Query("SELECT DISTINCT subject, room FROM lessons ORDER BY subject")
+    abstract fun observeSubjectRooms(): Flow<List<SubjectRoom>>
+
     @Query("DELETE FROM lessons WHERE epochDay BETWEEN :fromDay AND :toDay")
     abstract suspend fun deleteRange(fromDay: Long, toDay: Long)
 
@@ -34,3 +38,6 @@ abstract class LessonDao {
         insertAll(lessons)
     }
 }
+
+/** Wynik [LessonDao.observeSubjectRooms]. */
+data class SubjectRoom(val subject: String, val room: String?)
