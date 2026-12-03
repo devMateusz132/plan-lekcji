@@ -177,7 +177,12 @@ class MainActivity : ComponentActivity() {
         val app = application as PlanLekcjiApp
         if (app.sessionStore.session.value != null) {
             val last = app.syncStatus.status.value.lastSuccessAtMillis ?: 0L
-            if (System.currentTimeMillis() - last > SYNC_ON_OPEN_AFTER_MILLIS) SyncScheduler.syncSoon(this)
+            if (System.currentTimeMillis() - last > SYNC_ON_OPEN_AFTER_MILLIS) {
+                SyncScheduler.syncSoon(this) // pełna synchronizacja pobierze też szczęśliwy numerek
+            } else {
+                // Plan świeży, ale numerek po południu zmienia się na następny dzień: pobieramy tylko jego.
+                app.appScope.launch { app.librusSync.refreshLuckyNumberOnOpen() }
+            }
             // Rozpiska sal: każde wejście sprawdza na GitHubie, czy jest nowsza (mały plik, bez Librusa).
             app.appScope.launch { app.librusSync.refreshPresetOnOpen() }
         }

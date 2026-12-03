@@ -8,6 +8,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import pl.planlekcji.data.AppDatabase
 import pl.planlekcji.data.AttendanceRepository
+import pl.planlekcji.data.LuckyNumberStore
 import pl.planlekcji.data.RoomPresetDownloader
 import pl.planlekcji.data.RoomPresetStore
 import pl.planlekcji.data.ScheduleRepository
@@ -39,8 +40,12 @@ class PlanLekcjiApp : Application() {
         // kody odpowiedzi i nazwy pól — nigdy login, hasło, tokeny ani ciasteczka.
         val client = LibrusClient(log = { Log.i("Librus", it) })
         val presetDownloader = RoomPresetDownloader(log = { Log.i("Librus", it) })
-        LibrusSync(this, client, sessionStore, syncStatus, repository, settings, credentialStore, attendance, roomPresets, presetDownloader)
+        LibrusSync(
+            this, client, sessionStore, syncStatus, repository, settings, credentialStore, attendance,
+            roomPresets, presetDownloader, luckyNumbers,
+        )
     }
+    val luckyNumbers: LuckyNumberStore by lazy { LuckyNumberStore(this) }
 
     override fun onCreate() {
         super.onCreate()

@@ -6,11 +6,13 @@ import pl.planlekcji.BuildConfig
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import pl.planlekcji.data.AttendanceRepository
+import pl.planlekcji.data.LuckyNumberStore
 import pl.planlekcji.data.RoomPresetDownloader
 import pl.planlekcji.data.RoomPresetStore
 import pl.planlekcji.data.ScheduleRepository
 import pl.planlekcji.domain.AttendanceEntry
 import pl.planlekcji.domain.Lesson
+import pl.planlekcji.domain.LuckyNumber
 import pl.planlekcji.domain.ScheduleDiff
 import pl.planlekcji.domain.SyncPolicy
 import pl.planlekcji.notify.Notifications
@@ -35,6 +37,7 @@ class LibrusSync(
     private val attendance: AttendanceRepository,
     private val presets: RoomPresetStore,
     private val presetDownloader: RoomPresetDownloader,
+    private val luckyNumbers: LuckyNumberStore,
 ) {
     private val mutex = Mutex()
 
@@ -93,6 +96,7 @@ class LibrusSync(
         schedule.clearAll()
         attendance.clear()
         presets.clear()
+        luckyNumbers.clear()
         sync(forceAttendance = true)
         SyncScheduler.schedulePeriodic(context)
     }
@@ -115,6 +119,7 @@ class LibrusSync(
         schedule.clearAll() // bez logowania aplikacja nie pokazuje żadnego planu
         attendance.clear()
         presets.clear()
+        luckyNumbers.clear()
         WidgetRefresher.refresh(context)
     }
 
@@ -160,6 +165,7 @@ class LibrusSync(
             }
 
             fetched.className?.let { presets.classChecked(it, System.currentTimeMillis()) }
+            fetched.luckyNumber?.let(luckyNumbers::save)
             refreshPresetIfDue(forcePreset)
 
             val previous = schedule.getLibrusLessons(monday, monday.plusDays(13))
@@ -205,7 +211,13 @@ class LibrusSync(
         data class Failed(val kind: LibrusErrorKind) : AttendanceResult
     }
 
-    private class Fetched(val lessons: List<Lesson>, val name: String?, val attendance: AttendanceResult?, val className: String?)
+    private class Fetched(
+        val lessons: List<Lesson>,
+        val name: String?,
+        val attendance: AttendanceResult?,
+        val className: String?,
+        val luckyNumber: LuckyNumber?,
+    )
 
     private suspend fun fetch(
         auth: ApiAuth,
@@ -226,8 +238,18 @@ class LibrusSync(
             Log.i("Librus", "attendance failed: ${e.kind}")
             AttendanceResult.Failed(e.kind)
         }
-        return Fetched(lessons, knownName ?: nameIfMissing(auth), attendanceResult, classIfDue(auth, forceClass))
+        return Fetched(lessons, knownName ?: nameIfMissing(auth), attendanceResult, classIfDue(auth, forceClass), luckyNumber(auth))
     }
+
+    /** Szczęśliwy numerek przy każdej synchronizacji (jedno małe zapytanie); jego błąd nie psuje planu. */
+    private suspend fun luckyNumber(auth: ApiAuth): LuckyNumber? =
+        try {
+            client.luckyNumber(auth)
+        } catch (e: LibrusException) {
+            if (e.kind == LibrusErrorKind.SESSION_EXPIRED) throw e
+            Log.i("Librus", "lucky number failed: ${e.kind}")
+            null
+        }
 
     /** Klasę sprawdzamy raz na dobę (i przy „Odśwież rozpiskę”); jej błąd nie psuje synchronizacji planu. */
     private suspend fun classIfDue(auth: ApiAuth, force: Boolean): String? {
@@ -246,6 +268,33 @@ class LibrusSync(
      * Przy otwarciu aplikacji: sprawdza na GitHubie, czy rozpiska sal się zmieniła (bez łączenia z Librusem).
      * Po zmianie odświeża widgety, przypomnienia i lekcję na żywo.
      */
+    private var luckyCheckedAtMillis = 0L
+
+    /**
+     * Przy otwarciu aplikacji: sam szczęśliwy numerek (jedno małe zapytanie, bez całego planu).
+     * Gdy akurat trwa synchronizacja, nic nie robi, bo ona i tak pobierze numerek. Błędy pomija po cichu.
+     */
+    suspend fun refreshLuckyNumberOnOpen() {
+        val session = sessions.session.value ?: return
+        if (System.currentTimeMillis() - luckyCheckedAtMillis < LUCKY_ON_OPEN_MILLIS) return
+        if (!mutex.tryLock()) return
+        try {
+            luckyCheckedAtMillis = System.currentTimeMillis()
+            val lucky = when (session.mode) {
+                LoginMode.PORTAL -> withToken { portalToken ->
+                    client.freshAccount(portalToken, session.accountLogin).accessToken?.let { luckyNumber(ApiAuth.Bearer(it)) }
+                }
+                LoginMode.SYNERGIA -> withToken { cookies -> luckyNumber(ApiAuth.SynergiaCookies(cookies)) }
+            }
+            lucky?.let(luckyNumbers::save)
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            Log.i("Librus", "lucky number on open failed: ${e.javaClass.simpleName}")
+        } finally {
+            mutex.unlock()
+        }
+    }
+
     suspend fun refreshPresetOnOpen() {
         val state = presets.state.value
         if (sessions.session.value == null || state.className == null) return
@@ -356,5 +405,6 @@ class LibrusSync(
         const val PRESET_CHECK_MILLIS = 3 * 60 * 60 * 1000L
         /** Szybkie wyjście i powrót do aplikacji nie pobiera rozpiski drugi raz. */
         const val PRESET_ON_OPEN_MILLIS = 60 * 1000L
+        const val LUCKY_ON_OPEN_MILLIS = 60 * 1000L
     }
 }

@@ -50,6 +50,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -79,12 +81,14 @@ fun TodayRoute(
     val session by app.sessionStore.session.collectAsStateWithLifecycle()
     val syncStatus by app.syncStatus.status.collectAsStateWithLifecycle()
 
+    val luckyNumber by app.luckyNumbers.luckyNumber.collectAsStateWithLifecycle()
+    val lucky = luckyNumber?.takeIf { session != null }?.label(ui.now.toLocalDate())
     val chip = when {
         session == null -> SyncChip(stringResource(R.string.chip_sample_plan), SyncChip.Tone.NEUTRAL)
         syncStatus.running -> SyncChip(stringResource(R.string.syncing), SyncChip.Tone.NEUTRAL)
         syncStatus.error != null -> SyncChip(stringResource(R.string.chip_sync_error), SyncChip.Tone.ERROR)
         else -> SyncChip(syncStatusChipText(syncStatus), SyncChip.Tone.OK)
-    }
+    }.copy(lucky = lucky)
 
     // Powiadomienia o zmianach są domyślnie włączone — po zalogowaniu raz prosimy o zgodę.
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -315,8 +319,11 @@ private fun LandscapeWeek(
     }
 }
 
-/** Status synchronizacji jako mały „chip” w nagłówku (dotknięcie otwiera konto Librus). */
-data class SyncChip(val text: String, val tone: Tone) {
+/**
+ * Status synchronizacji jako mały „chip” w nagłówku (dotknięcie otwiera konto Librus),
+ * a po jego lewej szczęśliwy numerek ([lucky], np. „12” albo „jutro 12”).
+ */
+data class SyncChip(val text: String, val tone: Tone, val lucky: String? = null) {
     enum class Tone { OK, NEUTRAL, ERROR }
 }
 
@@ -347,8 +354,25 @@ private fun ChipButton(chip: SyncChip, onOpenAccount: () -> Unit) {
         SyncChip.Tone.NEUTRAL -> colors.surfaceContainerHigh to colors.onSurfaceVariant
         SyncChip.Tone.ERROR -> colors.errorContainer to colors.onErrorContainer
     }
-    Surface(onClick = onOpenAccount, color = container, contentColor = content, shape = MaterialTheme.shapes.extraLarge) {
-        Text(chip.text, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        chip.lucky?.let { lucky ->
+            val description = stringResource(R.string.lucky_number_description, lucky)
+            Surface(
+                color = colors.tertiaryContainer,
+                contentColor = colors.onTertiaryContainer,
+                shape = MaterialTheme.shapes.extraLarge,
+                modifier = Modifier.semantics { contentDescription = description },
+            ) {
+                Text(
+                    stringResource(R.string.lucky_number_chip, lucky),
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+            }
+        }
+        Surface(onClick = onOpenAccount, color = container, contentColor = content, shape = MaterialTheme.shapes.extraLarge) {
+            Text(chip.text, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+        }
     }
 }
 

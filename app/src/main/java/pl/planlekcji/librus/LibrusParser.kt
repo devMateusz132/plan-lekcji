@@ -11,6 +11,7 @@ import pl.planlekcji.domain.AttendanceEntry
 import pl.planlekcji.domain.AttendanceKind
 import pl.planlekcji.domain.Lesson
 import pl.planlekcji.domain.LessonStatus
+import pl.planlekcji.domain.LuckyNumber
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -171,6 +172,17 @@ object LibrusParser {
         val me = root(body)["Me"] as? JsonObject ?: return null
         val user = me["User"] as? JsonObject ?: me["Account"] as? JsonObject ?: return null
         return personName(user)
+    }
+
+    /**
+     * Szczęśliwy numerek z `LuckyNumbers`: `{"LuckyNumber": {"LuckyNumber": 12, "LuckyNumberDay": "2026-12-04"}}`.
+     * Null, gdy szkoła go nie losuje albo numerek jest pusty.
+     */
+    fun parseLuckyNumber(body: String): LuckyNumber? {
+        val obj = root(body)["LuckyNumber"] as? JsonObject ?: return null
+        val number = obj.int("LuckyNumber")?.takeIf { it > 0 } ?: return null
+        val day = obj.str("LuckyNumberDay")?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() } ?: return null
+        return LuckyNumber(number, day)
     }
 
     /** Klasa ucznia z `Classes`: numer i symbol, np. 4 i „Tc” → „4Tc” (null, gdy ich brak). */

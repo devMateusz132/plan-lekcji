@@ -328,6 +328,8 @@ class LibrusClient(private val log: (String) -> Unit = {}) {
 
     suspend fun me(auth: ApiAuth): String? = io { LibrusParser.parseMe(apiGet(auth, "Me")) }
 
+    suspend fun luckyNumber(auth: ApiAuth) = io { LibrusParser.parseLuckyNumber(apiGet(auth, "LuckyNumbers")) }
+
     /** Klasa ucznia, np. „4Tc”. */
     suspend fun studentClass(auth: ApiAuth): String? = io { LibrusParser.parseClass(apiGet(auth, "Classes")) }
 

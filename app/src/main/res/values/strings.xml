@@ -9,6 +9,8 @@
     <string name="chip_sample_plan">Przykładowy plan</string>
     <string name="chip_sync_error">Błąd synchronizacji</string>
     <string name="chip_synced">Librus %1$s</string>
+    <string name="lucky_number_chip">🍀 %1$s</string>
+    <string name="lucky_number_description">Szczęśliwy numerek: %1$s</string>
     <string name="hero_now">Teraz · lekcja %1$d</string>
     <string name="hero_break">Przerwa · za chwilę lekcja %1$d</string>
     <string name="hero_to_bell">do dzwonka</string>
