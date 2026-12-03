@@ -178,6 +178,8 @@ class MainActivity : ComponentActivity() {
         if (app.sessionStore.session.value != null) {
             val last = app.syncStatus.status.value.lastSuccessAtMillis ?: 0L
             if (System.currentTimeMillis() - last > SYNC_ON_OPEN_AFTER_MILLIS) SyncScheduler.syncSoon(this)
+            // Rozpiska sal: każde wejście sprawdza na GitHubie, czy jest nowsza (mały plik, bez Librusa).
+            app.appScope.launch { app.librusSync.refreshPresetOnOpen() }
         }
         // Nowa wersja na GitHubie? Sprawdzamy przy każdym wejściu (zapytanie warunkowe, ETag);
         // jeśli jest, od razu pojawia się okno z pytaniem.

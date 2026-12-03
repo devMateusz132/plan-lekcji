@@ -242,7 +242,21 @@ class LibrusSync(
         }
     }
 
-    /** Rozpiskę sal z GitHuba pobieramy co kilka godzin (i od razu po zmianie klasy albo na prośbę). */
+    /**
+     * Przy otwarciu aplikacji: sprawdza na GitHubie, czy rozpiska sal się zmieniła (bez łączenia z Librusem).
+     * Po zmianie odświeża widgety, przypomnienia i lekcję na żywo.
+     */
+    suspend fun refreshPresetOnOpen() {
+        val state = presets.state.value
+        if (sessions.session.value == null || state.className == null) return
+        val checkedAt = state.presetCheckedAtMillis
+        if (checkedAt != null && System.currentTimeMillis() - checkedAt < PRESET_ON_OPEN_MILLIS) return
+        val before = state.preset
+        refreshPresetIfDue(force = true)
+        if (presets.state.value.preset != before) WidgetRefresher.refresh(context)
+    }
+
+    /** Rozpiskę sal z GitHuba pobieramy co kilka godzin (i od razu po zmianie klasy, przy otwarciu aplikacji albo na prośbę). */
     private suspend fun refreshPresetIfDue(force: Boolean) {
         val state = presets.state.value
         val className = state.className ?: return
@@ -340,5 +354,7 @@ class LibrusSync(
         const val SYNERGIA_REFRESH_EVERY_MILLIS = 20 * 60 * 1000L
         const val CLASS_CHECK_MILLIS = 24 * 60 * 60 * 1000L
         const val PRESET_CHECK_MILLIS = 3 * 60 * 60 * 1000L
+        /** Szybkie wyjście i powrót do aplikacji nie pobiera rozpiski drugi raz. */
+        const val PRESET_ON_OPEN_MILLIS = 60 * 1000L
     }
 }

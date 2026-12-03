@@ -1,6 +1,6 @@
 # Rozpiski sal
 
-Każdy plik `<klasa>.json` to rozpiska sal jednej klasy, np. [`4Tc.json`](4Tc.json). Aplikacja pobiera klasę ucznia z Librusa, a potem ten plik z gałęzi `main`. Nowa wersja aplikacji nie jest potrzebna: zmiana zapisana na GitHubie trafia do telefonów przy najbliższej synchronizacji (najpóźniej po około 3 godzinach) albo od razu po stuknięciu „Odśwież rozpiskę” w ustawieniach.
+Każdy plik `<klasa>.json` to rozpiska sal jednej klasy, np. [`4Tc.json`](4Tc.json). Aplikacja pobiera klasę ucznia z Librusa, a potem ten plik z gałęzi `main`. Nowa wersja aplikacji nie jest potrzebna: zmiana zapisana na GitHubie trafia do telefonów przy najbliższym otwarciu aplikacji, w tle najpóźniej po około 3 godzinach, albo od razu po stuknięciu „Odśwież rozpiskę” w ustawieniach. GitHub może podawać starą wersję pliku jeszcze przez kilka minut po zapisaniu zmiany.
 
 ## Szybka zmiana sali
 
