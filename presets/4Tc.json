@@ -13,6 +13,7 @@
     { "day": "pon", "lesson": 7, "subject": "Jęz. niem.", "teacher": "Sadura", "room": "8", "group": 1 },
     { "day": "pon", "lesson": 7, "subject": "syst. baz danych", "teacher": "Karpiński", "room": "305", "group": 2 },
 
+    { "day": "wt", "lesson": 1, "subject": "Jęz. niem.", "teacher": "Ziółkowska", "room": "304", "group": 2 },
     { "day": "wt", "lesson": 2, "subject": "Jęz. pol.", "teacher": "Wypych", "room": "5" },
     { "day": "wt", "lesson": 3, "subject": "Jęz. pol.", "teacher": "Wypych", "room": "5" },
     { "day": "wt", "lesson": 4, "subject": "Mat.", "teacher": "Mańka", "room": "108" },
