@@ -219,7 +219,7 @@ private fun Header(ui: AttendanceUiState, onRefresh: () -> Unit) {
 }
 
 /** „7:12” dla dzisiejszej godziny, „24.11 7:12” dla starszych. */
-private fun clock(millis: Long): String {
+internal fun clock(millis: Long): String {
     val time = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault())
     val hour = TimeFormat.time(time.toLocalTime())
     return if (time.toLocalDate() == java.time.LocalDate.now()) hour
@@ -540,7 +540,7 @@ private fun KindBadge(entry: AttendanceEntry) {
 // ---------- wspólne ----------
 
 @Composable
-private fun AppCard(
+internal fun AppCard(
     modifier: Modifier = Modifier,
     border: Color? = null,
     onClick: (() -> Unit)? = null,
@@ -579,7 +579,7 @@ private fun ErrorCard(error: LibrusErrorKind, hasData: Boolean) {
 }
 
 @Composable
-private fun EmptyState(text: String) {
+internal fun EmptyState(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.bodyLarge,

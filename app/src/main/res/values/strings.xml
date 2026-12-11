@@ -207,4 +207,71 @@
     <string name="attendance_error">Nie udało się pobrać frekwencji</string>
     <string name="attendance_error_stale">Nie udało się odświeżyć frekwencji — widać ostatnio pobraną</string>
     <string name="attendance_error_unexpected">Librus nie udostępnił frekwencji (szkoła mogła ją ukryć) albo odpowiedział w nieoczekiwany sposób. Spróbuj później.</string>
+
+    <!-- Oceny i terminarz (0.8.0) -->
+    <string name="tab_grades">Oceny</string>
+    <string name="grades_refresh">Odśwież oceny</string>
+    <string name="grades_view_grades">Oceny</string>
+    <string name="grades_view_events">Terminarz</string>
+    <string name="grades_loading">Pobieranie ocen z Librusa…</string>
+    <string name="grades_empty">Brak ocen w Librusie.</string>
+    <string name="grades_empty_period">Brak ocen w tym okresie.</string>
+    <string name="grades_overall">Średnia</string>
+    <string name="grades_overall_hint">Średnia ze średnich przedmiotów (%1$d)</string>
+    <string name="grades_recent">Ostatnie oceny</string>
+    <string name="grades_no_category">Ocena</string>
+    <string name="grades_weight">waga %1$d</string>
+    <string name="grades_not_counted">nie liczy się do średniej</string>
+    <string name="grades_what_if">Co jeśli dostanę…</string>
+    <string name="grades_what_if_result">Średnia po tej ocenie: %1$s</string>
+    <string name="grades_error">Nie udało się pobrać ocen</string>
+    <string name="grades_error_stale">Nie udało się odświeżyć ocen, widać ostatnio pobrane</string>
+    <string name="grades_error_unexpected">Librus nie udostępnił ocen (szkoła mogła je ukryć) albo odpowiedział w nieoczekiwany sposób. Spróbuj później.</string>
+    <string name="grade_kind_semester_proposal">Propozycja śródroczna</string>
+    <string name="grade_kind_semester">Ocena śródroczna</string>
+    <string name="grade_kind_final_proposal">Propozycja roczna</string>
+    <string name="grade_kind_final">Ocena roczna</string>
+    <string name="events_empty">Brak zapowiedzianych sprawdzianów i innych wpisów w terminarzu.</string>
+    <string name="lesson_no">lekcja %1$d</string>
+
+    <string name="channel_grades">Nowe oceny</string>
+    <string name="channel_grades_description">Oceny wpisane w Librusie od ostatniej synchronizacji</string>
+    <string name="channel_events">Terminarz</string>
+    <string name="channel_events_description">Nowe sprawdziany i kartkówki oraz przypomnienie dzień wcześniej</string>
+    <string name="notify_new_grade">Nowa ocena: %1$s z przedmiotu %2$s</string>
+    <string name="notify_new_grades_one">%1$d nowa ocena</string>
+    <string name="notify_new_grades_few">%1$d nowe oceny</string>
+    <string name="notify_new_grades_many">%1$d nowych ocen</string>
+    <string name="notify_new_event">Nowy wpis w terminarzu: %1$s</string>
+    <string name="notify_new_events">Nowe wpisy w terminarzu: %1$d</string>
+    <string name="notify_tomorrow_event">Jutro %1$s: %2$s</string>
+    <string name="notify_tomorrow_event_plain">Jutro %1$s</string>
+    <string name="notify_tomorrow_events">Jutro sprawdziany i kartkówki: %1$d</string>
+
+    <string name="next_day_lessons">%1$s, %2$s-%3$s</string>
+    <string name="next_day_first">Na początek: %1$s</string>
+    <string name="lessons_one">%1$d lekcja</string>
+    <string name="lessons_few">%1$d lekcje</string>
+    <string name="lessons_many">%1$d lekcji</string>
+    <string name="substitutions_one">%1$d zastępstwo</string>
+    <string name="substitutions_few">%1$d zastępstwa</string>
+    <string name="substitutions_many">%1$d zastępstw</string>
+    <string name="canceled_one">%1$d odwołana</string>
+    <string name="canceled_few">%1$d odwołane</string>
+    <string name="canceled_many">%1$d odwołanych</string>
+
+    <string name="setting_grades">Nowe oceny</string>
+    <string name="setting_grades_description">Gdy w Librusie pojawi się nowa ocena, np. „Matematyka: 5 · sprawdzian”.</string>
+    <string name="setting_events">Nowe sprawdziany i kartkówki</string>
+    <string name="setting_events_description">Gdy nauczyciel wpisze coś do terminarza klasy.</string>
+    <string name="setting_event_reminders">Przypomnienie dzień wcześniej</string>
+    <string name="setting_event_reminders_description">O 18:00 w dniu przed sprawdzianem lub kartkówką.</string>
+    <string name="settings_sync_title">Synchronizacja</string>
+    <string name="setting_quick_sync">Szybkie sprawdzanie zmian</string>
+    <string name="setting_quick_sync_description">W dni z lekcjami aplikacja sprawdza Librusa rano co 10 minut (do półtorej godziny przed pierwszą lekcją) i 2 minuty po każdym dzwonku. Zastępstwa i nowe oceny przychodzą po kilku minutach zamiast po godzinie. Każde sprawdzenie to jedno, dwa małe zapytania.</string>
+    <string name="quick_sync_may_be_late">Bez zgody na alarmy system może przesuwać szybkie sprawdzanie o kilka minut.</string>
+
+    <string name="tile_label">Plan lekcji</string>
+    <string name="tile_from">od %1$s</string>
+    <string name="tile_next_day">%1$s %2$s · %3$s</string>
 </resources>

@@ -6,17 +6,22 @@ import pl.planlekcji.BuildConfig
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import pl.planlekcji.data.AttendanceRepository
+import pl.planlekcji.data.EventRepository
+import pl.planlekcji.data.GradeRepository
 import pl.planlekcji.data.LuckyNumberStore
 import pl.planlekcji.data.RoomPresetDownloader
 import pl.planlekcji.data.RoomPresetStore
 import pl.planlekcji.data.ScheduleRepository
 import pl.planlekcji.domain.AttendanceEntry
+import pl.planlekcji.domain.GradeStats
 import pl.planlekcji.domain.Lesson
 import pl.planlekcji.domain.LuckyNumber
 import pl.planlekcji.domain.ScheduleDiff
+import pl.planlekcji.domain.SchoolEvents
 import pl.planlekcji.domain.SyncPolicy
 import pl.planlekcji.notify.Notifications
 import pl.planlekcji.notify.SettingsStore
+import pl.planlekcji.sync.QuickSyncAlarm
 import pl.planlekcji.sync.SyncScheduler
 import pl.planlekcji.widget.WidgetRefresher
 import java.time.DayOfWeek
@@ -38,6 +43,8 @@ class LibrusSync(
     private val presets: RoomPresetStore,
     private val presetDownloader: RoomPresetDownloader,
     private val luckyNumbers: LuckyNumberStore,
+    private val grades: GradeRepository,
+    private val events: EventRepository,
 ) {
     private val mutex = Mutex()
 
@@ -97,7 +104,10 @@ class LibrusSync(
         attendance.clear()
         presets.clear()
         luckyNumbers.clear()
-        sync(forceAttendance = true)
+        grades.clear()
+        events.clear()
+        cachedDictionaries = null
+        sync(forceAttendance = true, forceExtras = true)
         SyncScheduler.schedulePeriodic(context)
     }
 
@@ -113,6 +123,7 @@ class LibrusSync(
 
     suspend fun logout() {
         SyncScheduler.cancel(context)
+        QuickSyncAlarm.cancel(context)
         credentials.clear()
         sessions.clear()
         status.clear()
@@ -120,6 +131,9 @@ class LibrusSync(
         attendance.clear()
         presets.clear()
         luckyNumbers.clear()
+        grades.clear()
+        events.clear()
+        cachedDictionaries = null
         WidgetRefresher.refresh(context)
     }
 
@@ -142,25 +156,21 @@ class LibrusSync(
      * według [SyncPolicy] jest nieświeża. Zwraca null przy sukcesie albo rodzaj błędu planu
      * (zapisany też w [SyncStatusStore]). Przy błędzie zostaje ostatnio pobrany plan.
      */
-    suspend fun sync(forceAttendance: Boolean = false, forcePreset: Boolean = false): LibrusErrorKind? = mutex.withLock {
-        val session = sessions.session.value ?: return null
+    suspend fun sync(
+        forceAttendance: Boolean = false,
+        forcePreset: Boolean = false,
+        forceExtras: Boolean = false,
+    ): LibrusErrorKind? = mutex.withLock {
+        sessions.session.value ?: return null
         status.started()
         val withAttendance = forceAttendance ||
             SyncPolicy.attendanceDue(LocalDateTime.now(), since(status.status.value.attendanceAtMillis)) ||
             status.status.value.attendanceAtMillis == null
         try {
             val monday = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-            val fetched = when (session.mode) {
-                // E-mail: token portalu → świeży token konta ucznia → plan.
-                LoginMode.PORTAL -> {
-                    val account = withToken { client.freshAccount(it, session.accountLogin) }
-                    val apiToken = account.accessToken
-                        ?: throw LibrusException(LibrusErrorKind.UNEXPECTED, "fresh account without token")
-                    fetch(ApiAuth.Bearer(apiToken), monday, withAttendance, knownName = account.studentName, forcePreset)
-                }
-                // Login Synergii: ciasteczka sesji → plan z gateway API Synergii.
-                LoginMode.SYNERGIA -> withToken { cookies ->
-                    fetch(ApiAuth.SynergiaCookies(cookies), monday, withAttendance, knownName = null, forcePreset)
+            val fetched = withApi { auth, knownName ->
+                fetch(auth, monday, withAttendance, knownName, forcePreset).also {
+                    syncExtras(auth, it.dictionaries, if (forceExtras) 0L else FULL_EXTRAS_EVERY_MILLIS)
                 }
             }
 
@@ -168,13 +178,7 @@ class LibrusSync(
             fetched.luckyNumber?.let(luckyNumbers::save)
             refreshPresetIfDue(forcePreset)
 
-            val previous = schedule.getLibrusLessons(monday, monday.plusDays(13))
-            schedule.replaceLessons(monday, monday.plusDays(13), fetched.lessons)
-            if (settings.settings.value.changes) {
-                // Porównujemy plan tak, jak go widać w aplikacji (z salami z rozpiski).
-                val changes = ScheduleDiff.compute(schedule.withRooms(previous), schedule.withRooms(fetched.lessons), LocalDateTime.now())
-                Notifications.showChanges(context, changes)
-            }
+            applyTimetable(monday, monday.plusDays(13), fetched.lessons)
 
             when (val result = fetched.attendance) {
                 null -> Unit
@@ -192,19 +196,142 @@ class LibrusSync(
             WidgetRefresher.refresh(context)
             null
         } catch (e: LibrusException) {
-            // Sesja odrzucona nawet po odświeżeniu — trzeba zalogować się ponownie (ekran logowania).
-            if (e.kind == LibrusErrorKind.SESSION_EXPIRED && sessions.session.value != null) {
-                SyncScheduler.cancel(context)
-                sessions.clear()
-            }
-            status.failed(e.kind)
-            e.kind
+            failure(e.kind)
         } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
-            status.failed(LibrusErrorKind.UNEXPECTED)
-            LibrusErrorKind.UNEXPECTED
+            if (e is kotlinx.coroutines.CancellationException) {
+                status.stopped()
+                throw e
+            }
+            failure(LibrusErrorKind.UNEXPECTED)
         }
     }
+
+    /**
+     * Szybkie sprawdzenie zmian (alarm z [pl.planlekcji.domain.QuickSyncPlanner]): tylko plan bieżącego
+     * tygodnia (w piątek i w weekend także następnego), a oceny i terminarz najwyżej co pół godziny.
+     * Gdy akurat trwa pełna synchronizacja albo była przed chwilą, nic nie robi. Brak sieci
+     * nie zmienia stanu w aplikacji, bo kolejne sprawdzenie i tak przyjdzie za kilka minut.
+     */
+    suspend fun quickSync(): LibrusErrorKind? {
+        if (sessions.session.value == null) return null
+        val last = status.status.value.lastSuccessAtMillis
+        if (last != null && System.currentTimeMillis() - last < QUICK_MIN_GAP_MILLIS) return null
+        if (!mutex.tryLock()) return null
+        try {
+            status.started()
+            val today = LocalDate.now()
+            val monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+            val weeks = if (today.dayOfWeek >= DayOfWeek.FRIDAY) 2L else 1L
+            withApi { auth, _ ->
+                val dictionaries = cachedDictionaries ?: client.dictionaries(auth).also { cachedDictionaries = it }
+                val lessons = (0L until weeks).flatMap { client.timetable(auth, monday.plusWeeks(it), dictionaries) }
+                applyTimetable(monday, monday.plusDays(weeks * 7 - 1), lessons)
+                syncExtras(auth, dictionaries, QUICK_EXTRAS_EVERY_MILLIS)
+            }
+            status.succeeded(System.currentTimeMillis())
+            WidgetRefresher.refresh(context)
+            return null
+        } catch (e: LibrusException) {
+            if (e.kind == LibrusErrorKind.NETWORK || e.kind == LibrusErrorKind.MAINTENANCE) {
+                status.stopped()
+                return e.kind
+            }
+            return failure(e.kind)
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) {
+                status.stopped()
+                throw e
+            }
+            return failure(LibrusErrorKind.UNEXPECTED)
+        } finally {
+            mutex.unlock()
+        }
+    }
+
+    /** Zapisuje plan z zakresu dat i powiadamia o zmianach względem poprzedniego. */
+    private suspend fun applyTimetable(from: LocalDate, to: LocalDate, lessons: List<Lesson>) {
+        val previous = schedule.getLibrusLessons(from, to)
+        schedule.replaceLessons(from, to, lessons)
+        if (settings.settings.value.changes) {
+            // Porównujemy plan tak, jak go widać w aplikacji (z salami z rozpiski).
+            val changes = ScheduleDiff.compute(schedule.withRooms(previous), schedule.withRooms(lessons), LocalDateTime.now())
+            Notifications.showChanges(context, changes)
+        }
+    }
+
+    /**
+     * Oceny i terminarz, gdy ostatnio pobrane dawniej niż [minGapMillis] temu. Ich błąd nie psuje planu
+     * (zapisujemy go osobno), tylko wygasła sesja wychodzi wyżej. Pierwsze pobranie po zalogowaniu
+     * niczego nie ogłasza, bo wszystko byłoby „nowe”.
+     */
+    private suspend fun syncExtras(auth: ApiAuth, dictionaries: Dictionaries, minGapMillis: Long) {
+        val now = System.currentTimeMillis()
+        val current = status.status.value
+        val notify = settings.settings.value
+
+        if (current.gradesAtMillis == null || now - current.gradesAtMillis >= minGapMillis) {
+            try {
+                val loaded = client.grades(auth, dictionaries)
+                val previous = grades.ids()
+                grades.replace(loaded)
+                status.gradesSucceeded(now)
+                if (current.gradesAtMillis != null && notify.grades) {
+                    Notifications.showNewGrades(context, GradeStats.added(previous, loaded))
+                }
+            } catch (e: LibrusException) {
+                if (e.kind == LibrusErrorKind.SESSION_EXPIRED) throw e
+                Log.i("Librus", "grades failed: ${e.kind}")
+                status.gradesFailed(e.kind)
+            }
+        }
+
+        if (current.eventsAtMillis == null || now - current.eventsAtMillis >= minGapMillis) {
+            try {
+                val loaded = client.events(auth, dictionaries)
+                val previous = events.ids()
+                events.replace(loaded)
+                status.eventsSucceeded(now)
+                if (current.eventsAtMillis != null && notify.events) {
+                    Notifications.showNewEvents(context, SchoolEvents.added(previous, loaded, LocalDate.now()))
+                }
+            } catch (e: LibrusException) {
+                if (e.kind == LibrusErrorKind.SESSION_EXPIRED) throw e
+                Log.i("Librus", "events failed: ${e.kind}")
+            }
+        }
+    }
+
+    /** Sesja odrzucona nawet po odświeżeniu: trzeba zalogować się ponownie (ekran logowania). */
+    private fun failure(kind: LibrusErrorKind): LibrusErrorKind {
+        if (kind == LibrusErrorKind.SESSION_EXPIRED && sessions.session.value != null) {
+            SyncScheduler.cancel(context)
+            QuickSyncAlarm.cancel(context)
+            sessions.clear()
+        }
+        status.failed(kind)
+        return kind
+    }
+
+    /**
+     * Wywołuje [block] z dostępem do API ucznia. E-mail: token portalu, potem świeży token konta ucznia.
+     * Login Synergii: ciasteczka sesji i gateway API Synergii.
+     */
+    private suspend fun <T> withApi(block: suspend (auth: ApiAuth, knownName: String?) -> T): T {
+        val session = sessions.session.value ?: throw LibrusException(LibrusErrorKind.SESSION_EXPIRED)
+        return when (session.mode) {
+            LoginMode.PORTAL -> {
+                val account = withToken { client.freshAccount(it, session.accountLogin) }
+                val apiToken = account.accessToken
+                    ?: throw LibrusException(LibrusErrorKind.UNEXPECTED, "fresh account without token")
+                block(ApiAuth.Bearer(apiToken), account.studentName)
+            }
+            LoginMode.SYNERGIA -> withToken { cookies -> block(ApiAuth.SynergiaCookies(cookies), null) }
+        }
+    }
+
+    /** Słowniki z ostatniej pełnej synchronizacji, żeby szybkie sprawdzenie nie pobierało ich za każdym razem. */
+    @Volatile
+    private var cachedDictionaries: Dictionaries? = null
 
     private sealed interface AttendanceResult {
         data class Loaded(val entries: List<AttendanceEntry>) : AttendanceResult
@@ -217,6 +344,7 @@ class LibrusSync(
         val attendance: AttendanceResult?,
         val className: String?,
         val luckyNumber: LuckyNumber?,
+        val dictionaries: Dictionaries,
     )
 
     private suspend fun fetch(
@@ -226,7 +354,7 @@ class LibrusSync(
         knownName: String?,
         forceClass: Boolean,
     ): Fetched {
-        val dictionaries = client.dictionaries(auth)
+        val dictionaries = client.dictionaries(auth).also { cachedDictionaries = it }
         val lessons = client.timetable(auth, monday, dictionaries) +
             client.timetable(auth, monday.plusWeeks(1), dictionaries)
         // Frekwencja nie może zepsuć planu: jej błąd (np. szkoła ją ukrywa) zapisujemy osobno.
@@ -238,7 +366,9 @@ class LibrusSync(
             Log.i("Librus", "attendance failed: ${e.kind}")
             AttendanceResult.Failed(e.kind)
         }
-        return Fetched(lessons, knownName ?: nameIfMissing(auth), attendanceResult, classIfDue(auth, forceClass), luckyNumber(auth))
+        return Fetched(
+            lessons, knownName ?: nameIfMissing(auth), attendanceResult, classIfDue(auth, forceClass), luckyNumber(auth), dictionaries,
+        )
     }
 
     /** Szczęśliwy numerek przy każdej synchronizacji (jedno małe zapytanie); jego błąd nie psuje planu. */
@@ -406,5 +536,10 @@ class LibrusSync(
         /** Szybkie wyjście i powrót do aplikacji nie pobiera rozpiski drugi raz. */
         const val PRESET_ON_OPEN_MILLIS = 60 * 1000L
         const val LUCKY_ON_OPEN_MILLIS = 60 * 1000L
+        /** Szybkie sprawdzenie nie łączy się, gdy plan pobrano przed chwilą. */
+        const val QUICK_MIN_GAP_MILLIS = 4 * 60 * 1000L
+        /** Oceny i terminarz: przy pełnej synchronizacji najwyżej co 10 minut, przy szybkim sprawdzeniu co pół godziny. */
+        const val FULL_EXTRAS_EVERY_MILLIS = 10 * 60 * 1000L
+        const val QUICK_EXTRAS_EVERY_MILLIS = 30 * 60 * 1000L
     }
 }

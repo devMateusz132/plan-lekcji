@@ -1,0 +1,108 @@
+package pl.planlekcji.domain
+
+import java.time.LocalDate
+import java.time.LocalDateTime
+
+/** Rodzaj oceny w Librusie: zwykła cząstkowa albo ocena (lub propozycja) śródroczna i roczna. */
+enum class GradeKind { NORMAL, SEMESTER_PROPOSAL, SEMESTER, FINAL_PROPOSAL, FINAL }
+
+data class Grade(
+    val id: String,
+    val subject: String,
+    /** Ocena tak, jak wpisał ją nauczyciel: „5”, „4+”, „3-”, „np”, „+”. */
+    val value: String,
+    /** Kategoria, np. „sprawdzian”, „kartkówka”, „aktywność”. */
+    val category: String,
+    /** Waga z kategorii; null, gdy szkoła nie używa średniej ważonej (wtedy liczy się jak 1). */
+    val weight: Int?,
+    val countsToAverage: Boolean,
+    val kind: GradeKind,
+    val semester: Int,
+    val date: LocalDate,
+    val addedAt: LocalDateTime?,
+    val teacher: String?,
+    val comment: String?,
+) {
+    /** Wartość liczbowa do średniej albo null dla ocen opisowych („np”, „+”, „bz”). */
+    val numeric: Double? get() = GradeStats.numericValue(value)
+}
+
+/** Oceny jednego przedmiotu w wybranym okresie. */
+data class SubjectGrades(
+    val subject: String,
+    /** Oceny cząstkowe od najnowszej. */
+    val grades: List<Grade>,
+    val average: Double?,
+    /** Propozycje i oceny śródroczne oraz roczne. */
+    val summary: List<Grade>,
+)
+
+object GradeStats {
+    private val pattern = Regex("""^\s*([0-6])\s*([+-])?\s*$""")
+
+    /**
+     * „5” to 5, „4+” to 4,5, „3-” to 2,75 (tak liczy większość szkół w Librusie).
+     * Oceny opisowe i plusy/minusy bez cyfry nie wchodzą do średniej.
+     */
+    fun numericValue(text: String): Double? {
+        val match = pattern.matchEntire(text) ?: return null
+        val base = match.groupValues[1].toDouble()
+        if (base == 0.0) return null
+        return when (match.groupValues[2]) {
+            "+" -> base + 0.5
+            "-" -> base - 0.25
+            else -> base
+        }
+    }
+
+    /** Oceny liczone do średniej: cząstkowe, z wartością liczbową, z kategorii liczonej do średniej. */
+    fun countable(grades: List<Grade>): List<Grade> =
+        grades.filter { it.kind == GradeKind.NORMAL && it.countsToAverage && it.numeric != null && (it.weight ?: 1) > 0 }
+
+    /** Średnia ważona (bez wag w szkole: zwykła). Null, gdy nie ma ocen do średniej. */
+    fun average(grades: List<Grade>): Double? = weighted(countable(grades).map { it.numeric!! to (it.weight ?: 1) })
+
+    /** Średnia po dopisaniu jednej oceny o wartości [value] i wadze [weight] („co jeśli dostanę…”). */
+    fun averageWith(grades: List<Grade>, value: Double, weight: Int): Double? =
+        weighted(countable(grades).map { it.numeric!! to (it.weight ?: 1) } + (value to weight))
+
+    private fun weighted(values: List<Pair<Double, Int>>): Double? {
+        val weights = values.sumOf { it.second }
+        if (weights <= 0) return null
+        return values.sumOf { it.first * it.second } / weights
+    }
+
+    /** [semester] 1 albo 2; null oznacza cały rok. Przedmioty alfabetycznie. */
+    fun bySubject(grades: List<Grade>, semester: Int?): List<SubjectGrades> =
+        grades.filter { semester == null || it.semester == semester || it.kind == GradeKind.FINAL || it.kind == GradeKind.FINAL_PROPOSAL }
+            .groupBy { it.subject }
+            .map { (subject, list) ->
+                val normal = list.filter { it.kind == GradeKind.NORMAL && (semester == null || it.semester == semester) }
+                    .sortedWith(compareByDescending<Grade> { it.date }.thenByDescending { it.addedAt })
+                SubjectGrades(
+                    subject = subject,
+                    grades = normal,
+                    average = average(normal),
+                    summary = list.filter { it.kind != GradeKind.NORMAL }.sortedBy { it.kind.ordinal },
+                )
+            }
+            .filter { it.grades.isNotEmpty() || it.summary.isNotEmpty() }
+            .sortedBy { it.subject.lowercase() }
+
+    /** Średnia ze średnich przedmiotów (tak liczy ją Librus w podsumowaniu). */
+    fun overall(subjects: List<SubjectGrades>): Double? {
+        val averages = subjects.mapNotNull { it.average }
+        return if (averages.isEmpty()) null else averages.average()
+    }
+
+    /** Domyślnie bieżący semestr: drugi, gdy są już w nim jakieś oceny. */
+    fun defaultSemester(grades: List<Grade>): Int = if (grades.any { it.semester == 2 && it.kind == GradeKind.NORMAL }) 2 else 1
+
+    /** Oceny, których nie było przy poprzedniej synchronizacji (do powiadomienia). */
+    fun added(previousIds: Set<String>, current: List<Grade>): List<Grade> =
+        current.filter { it.id !in previousIds }.sortedWith(compareBy({ it.subject }, { it.date }))
+
+    /** Ostatnio wpisane oceny (do sekcji „Ostatnie oceny”). */
+    fun recent(grades: List<Grade>, limit: Int): List<Grade> =
+        grades.sortedWith(compareByDescending<Grade> { it.addedAt ?: it.date.atStartOfDay() }).take(limit)
+}

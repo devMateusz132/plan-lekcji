@@ -13,6 +13,14 @@ data class NotificationSettings(
     val reminderMinutes: Int = 5,
     /** Stałe powiadomienie z odliczaniem do dzwonka w czasie lekcji. */
     val live: Boolean = false,
+    /** Nowe oceny po synchronizacji. */
+    val grades: Boolean = true,
+    /** Nowe wpisy w terminarzu (sprawdziany, kartkówki). */
+    val events: Boolean = true,
+    /** Dzień przed sprawdzianem lub kartkówką o 18:00. */
+    val eventReminders: Boolean = true,
+    /** Szybkie sprawdzanie zmian w dni szkolne (rano co 10 minut i po każdym dzwonku). */
+    val quickSync: Boolean = true,
 )
 
 class SettingsStore(context: Context) {
@@ -23,6 +31,10 @@ class SettingsStore(context: Context) {
             reminders = prefs.getBoolean(KEY_REMINDERS, false),
             reminderMinutes = prefs.getInt(KEY_REMINDER_MINUTES, 5),
             live = prefs.getBoolean(KEY_LIVE, false),
+            grades = prefs.getBoolean(KEY_GRADES, true),
+            events = prefs.getBoolean(KEY_EVENTS, true),
+            eventReminders = prefs.getBoolean(KEY_EVENT_REMINDERS, true),
+            quickSync = prefs.getBoolean(KEY_QUICK_SYNC, true),
         ),
     )
     val settings: StateFlow<NotificationSettings> = state.asStateFlow()
@@ -35,6 +47,10 @@ class SettingsStore(context: Context) {
             .putBoolean(KEY_REMINDERS, new.reminders)
             .putInt(KEY_REMINDER_MINUTES, new.reminderMinutes)
             .putBoolean(KEY_LIVE, new.live)
+            .putBoolean(KEY_GRADES, new.grades)
+            .putBoolean(KEY_EVENTS, new.events)
+            .putBoolean(KEY_EVENT_REMINDERS, new.eventReminders)
+            .putBoolean(KEY_QUICK_SYNC, new.quickSync)
             .apply()
         state.value = new
     }
@@ -68,6 +84,10 @@ class SettingsStore(context: Context) {
         const val KEY_REMINDERS = "notify_reminders"
         const val KEY_REMINDER_MINUTES = "reminder_minutes"
         const val KEY_LIVE = "notify_live"
+        const val KEY_GRADES = "notify_grades"
+        const val KEY_EVENTS = "notify_events"
+        const val KEY_EVENT_REMINDERS = "notify_event_reminders"
+        const val KEY_QUICK_SYNC = "quick_sync"
         const val KEY_PERMISSION_ASKED = "permission_asked"
         const val KEY_THEME = "theme"
         const val KEY_WEEK_LANDSCAPE = "week_landscape"

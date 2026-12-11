@@ -8,6 +8,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import pl.planlekcji.data.AppDatabase
 import pl.planlekcji.data.AttendanceRepository
+import pl.planlekcji.data.EventRepository
+import pl.planlekcji.data.GradeRepository
 import pl.planlekcji.data.LuckyNumberStore
 import pl.planlekcji.data.RoomPresetDownloader
 import pl.planlekcji.data.RoomPresetStore
@@ -42,10 +44,12 @@ class PlanLekcjiApp : Application() {
         val presetDownloader = RoomPresetDownloader(log = { Log.i("Librus", it) })
         LibrusSync(
             this, client, sessionStore, syncStatus, repository, settings, credentialStore, attendance,
-            roomPresets, presetDownloader, luckyNumbers,
+            roomPresets, presetDownloader, luckyNumbers, grades, events,
         )
     }
     val luckyNumbers: LuckyNumberStore by lazy { LuckyNumberStore(this) }
+    val grades: GradeRepository by lazy { GradeRepository(database.gradeDao()) }
+    val events: EventRepository by lazy { EventRepository(database.eventDao()) }
 
     override fun onCreate() {
         super.onCreate()

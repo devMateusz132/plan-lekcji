@@ -18,7 +18,9 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import pl.planlekcji.R
 import pl.planlekcji.domain.ChangeText
+import pl.planlekcji.domain.Grade
 import pl.planlekcji.domain.Lesson
+import pl.planlekcji.domain.SchoolEvent
 import pl.planlekcji.domain.ScheduleChange
 import pl.planlekcji.domain.ScheduleState
 import pl.planlekcji.domain.TimeFormat
@@ -31,10 +33,15 @@ object Notifications {
     const val CHANNEL_CHANGES = "changes"
     const val CHANNEL_REMINDERS = "reminders"
     const val CHANNEL_LIVE = "live"
+    const val CHANNEL_GRADES = "grades"
+    const val CHANNEL_EVENTS = "events"
 
     private const val ID_CHANGES = 1
     private const val ID_REMINDER = 2
     private const val ID_LIVE = 3
+    private const val ID_GRADES = 4
+    private const val ID_EVENTS = 5
+    private const val ID_EVENT_REMINDER = 6
 
     /** Na ile przed pierwszą lekcją pokazać powiadomienie „na żywo”. */
     const val LIVE_BEFORE_SCHOOL_MINUTES = 30L
@@ -53,9 +60,89 @@ object Notifications {
                         description = context.getString(R.string.channel_live_description)
                         setShowBadge(false)
                     },
+                NotificationChannel(CHANNEL_GRADES, context.getString(R.string.channel_grades), NotificationManager.IMPORTANCE_DEFAULT)
+                    .apply { description = context.getString(R.string.channel_grades_description) },
+                NotificationChannel(CHANNEL_EVENTS, context.getString(R.string.channel_events), NotificationManager.IMPORTANCE_DEFAULT)
+                    .apply { description = context.getString(R.string.channel_events_description) },
             ),
         )
     }
+
+    /** Nowe oceny po synchronizacji: jedna w tytule, kilka jako lista. Dotknięcie otwiera zakładkę „Oceny”. */
+    fun showNewGrades(context: Context, grades: List<Grade>) {
+        if (grades.isEmpty() || !canPost(context)) return
+        val lines = grades.map { grade ->
+            listOfNotNull("${grade.subject}: ${grade.value}", grade.category.takeIf { it.isNotBlank() }).joinToString(" · ")
+        }
+        val title = if (grades.size == 1) {
+            context.getString(R.string.notify_new_grade, grades.single().value, grades.single().subject)
+        } else {
+            context.getString(
+                TimeFormat.polishPlural(grades.size, R.string.notify_new_grades_one, R.string.notify_new_grades_few, R.string.notify_new_grades_many),
+                grades.size,
+            )
+        }
+        val text = if (grades.size == 1) grades.single().category.ifBlank { grades.single().subject } else lines.first()
+        post(context, ID_GRADES, listNotification(context, CHANNEL_GRADES, title, text, lines, TAB_GRADES))
+    }
+
+    /** Nowe wpisy w terminarzu (sprawdziany, kartkówki i inne). */
+    fun showNewEvents(context: Context, events: List<SchoolEvent>) {
+        if (events.isEmpty() || !canPost(context)) return
+        val lines = events.map { eventLine(it) }
+        val title = if (events.size == 1) {
+            context.getString(R.string.notify_new_event, events.single().categoryLabel)
+        } else {
+            context.getString(R.string.notify_new_events, events.size)
+        }
+        post(context, ID_EVENTS, listNotification(context, CHANNEL_EVENTS, title, lines.first(), lines, TAB_EVENTS))
+    }
+
+    /** Wieczorem dzień przed: „Jutro: sprawdzian z matematyki”. */
+    fun showEventReminder(context: Context, events: List<SchoolEvent>) {
+        if (events.isEmpty() || !canPost(context)) return
+        val lines = events.map { event ->
+            listOfNotNull(event.categoryLabel, event.subject, event.lessonNo?.let { context.getString(R.string.lesson_no, it) }).joinToString(" · ")
+        }
+        val title = if (events.size == 1) {
+            val event = events.single()
+            event.subject?.let { context.getString(R.string.notify_tomorrow_event, event.category, it) }
+                ?: context.getString(R.string.notify_tomorrow_event_plain, event.category)
+        } else {
+            context.getString(R.string.notify_tomorrow_events, events.size)
+        }
+        val text = events.first().content.ifBlank { lines.first() }
+        post(context, ID_EVENT_REMINDER, listNotification(context, CHANNEL_EVENTS, title, text, lines, TAB_EVENTS))
+    }
+
+    private fun eventLine(event: SchoolEvent): String =
+        listOfNotNull(TimeFormat.shortDayAndDate(event.date), event.categoryLabel, event.subject).joinToString(" · ")
+
+    private fun listNotification(
+        context: Context,
+        channel: String,
+        title: String,
+        text: String,
+        lines: List<String>,
+        tab: String,
+    ): android.app.Notification {
+        val style = NotificationCompat.InboxStyle().also { inbox -> lines.take(7).forEach(inbox::addLine) }
+        if (lines.size > 7) style.setSummaryText("+${lines.size - 7}")
+        return NotificationCompat.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(style)
+            .setContentIntent(openApp(context, tab))
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_EVENT)
+            .build()
+    }
+
+    /** Zakładka otwierana z powiadomienia (nazwa zakładki w [MainActivity]). */
+    const val EXTRA_TAB = "tab"
+    const val TAB_GRADES = "GRADES"
+    const val TAB_EVENTS = "EVENTS"
 
     fun canPost(context: Context): Boolean {
         val permitted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
@@ -231,11 +318,14 @@ object Notifications {
         }
     }
 
-    private fun openApp(context: Context): PendingIntent =
+    private fun openApp(context: Context, tab: String? = null): PendingIntent =
         PendingIntent.getActivity(
             context,
-            0,
-            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            // Osobny kod dla każdej zakładki, żeby powiadomienia nie podmieniały sobie celu.
+            tab?.hashCode() ?: 0,
+            Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .apply { tab?.let { putExtra(EXTRA_TAB, it) } },
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 

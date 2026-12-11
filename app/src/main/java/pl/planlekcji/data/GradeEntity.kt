@@ -1,0 +1,102 @@
+package pl.planlekcji.data
+
+import androidx.room.Dao
+import androidx.room.Entity
+import androidx.room.Insert
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.Transaction
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import pl.planlekcji.domain.Grade
+import pl.planlekcji.domain.GradeKind
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+@Entity(tableName = "grades")
+data class GradeEntity(
+    @PrimaryKey val id: String,
+    val subject: String,
+    val value: String,
+    val category: String,
+    val weight: Int?,
+    val countsToAverage: Boolean,
+    val kind: String,
+    val semester: Int,
+    val epochDay: Long,
+    val addedAtMillis: Long?,
+    val teacher: String?,
+    val comment: String?,
+) {
+    fun toDomain() = Grade(
+        id = id,
+        subject = subject,
+        value = value,
+        category = category,
+        weight = weight,
+        countsToAverage = countsToAverage,
+        kind = runCatching { GradeKind.valueOf(kind) }.getOrDefault(GradeKind.NORMAL),
+        semester = semester,
+        date = LocalDate.ofEpochDay(epochDay),
+        addedAt = addedAtMillis?.let { LocalDateTime.ofInstant(Instant.ofEpochMilli(it), ZoneId.systemDefault()) },
+        teacher = teacher,
+        comment = comment,
+    )
+
+    companion object {
+        fun from(grade: Grade) = GradeEntity(
+            id = grade.id,
+            subject = grade.subject,
+            value = grade.value,
+            category = grade.category,
+            weight = grade.weight,
+            countsToAverage = grade.countsToAverage,
+            kind = grade.kind.name,
+            semester = grade.semester,
+            epochDay = grade.date.toEpochDay(),
+            addedAtMillis = grade.addedAt?.atZone(ZoneId.systemDefault())?.toInstant()?.toEpochMilli(),
+            teacher = grade.teacher,
+            comment = grade.comment,
+        )
+
+        /** Tabela dodana w wersji 3 bazy (0.8.0), musi zgadzać się z polami encji. */
+        const val CREATE_SQL = "CREATE TABLE IF NOT EXISTS `grades` (" +
+            "`id` TEXT NOT NULL, `subject` TEXT NOT NULL, `value` TEXT NOT NULL, `category` TEXT NOT NULL, " +
+            "`weight` INTEGER, `countsToAverage` INTEGER NOT NULL, `kind` TEXT NOT NULL, `semester` INTEGER NOT NULL, " +
+            "`epochDay` INTEGER NOT NULL, `addedAtMillis` INTEGER, `teacher` TEXT, `comment` TEXT, PRIMARY KEY(`id`))"
+    }
+}
+
+@Dao
+abstract class GradeDao {
+    @Query("SELECT * FROM grades ORDER BY epochDay DESC")
+    abstract fun observeAll(): Flow<List<GradeEntity>>
+
+    @Query("SELECT id FROM grades")
+    abstract suspend fun ids(): List<String>
+
+    @Query("DELETE FROM grades")
+    abstract suspend fun deleteAll()
+
+    @Insert
+    abstract suspend fun insertAll(grades: List<GradeEntity>)
+
+    /** Librus zwraca zawsze cały rok, więc podmieniamy wszystko naraz. */
+    @Transaction
+    open suspend fun replaceAll(grades: List<GradeEntity>) {
+        deleteAll()
+        insertAll(grades)
+    }
+}
+
+class GradeRepository(private val dao: GradeDao) {
+    fun observe(): Flow<List<Grade>> = dao.observeAll().map { rows -> rows.map(GradeEntity::toDomain) }
+
+    suspend fun ids(): Set<String> = dao.ids().toSet()
+
+    suspend fun replace(grades: List<Grade>) = dao.replaceAll(grades.distinctBy { it.id }.map(GradeEntity::from))
+
+    suspend fun clear() = dao.deleteAll()
+}

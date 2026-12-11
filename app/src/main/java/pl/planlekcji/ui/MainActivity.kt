@@ -36,6 +36,8 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
+import pl.planlekcji.notify.Notifications
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -72,7 +74,12 @@ class MainActivity : ComponentActivity() {
                 onDispose { }
             }
             PlanLekcjiTheme(theme = theme) {
-                var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
+                // Powiadomienie o ocenach lub terminarzu otwiera od razu zakładkę „Oceny”.
+                val requested = intent?.getStringExtra(Notifications.EXTRA_TAB)
+                val gradesView = if (requested == Notifications.TAB_EVENTS) GradesView.EVENTS else GradesView.GRADES
+                var tab by rememberSaveable {
+                    mutableStateOf(if (requested == Notifications.TAB_GRADES || requested == Notifications.TAB_EVENTS) Tab.GRADES else Tab.TODAY)
+                }
                 var showAccount by rememberSaveable { mutableStateOf(false) }
                 val weekLandscape by app.settings.weekLandscape.collectAsStateWithLifecycle()
 
@@ -114,6 +121,7 @@ class MainActivity : ComponentActivity() {
                                 onOpenAccount = { showAccount = true },
                                 onShowDay = { tab = Tab.TODAY },
                             )
+                            Tab.GRADES -> GradesRoute(contentPadding = padding, initialView = gradesView)
                             Tab.ATTENDANCE -> AttendanceRoute(contentPadding = padding)
                             Tab.SETTINGS -> SettingsRoute(contentPadding = padding, onOpenAccount = { showAccount = true })
                         }
@@ -194,6 +202,7 @@ class MainActivity : ComponentActivity() {
     private enum class Tab(val label: Int, val icon: ImageVector) {
         TODAY(R.string.tab_today, Icons.Filled.Home),
         WEEK(R.string.tab_week, Icons.Filled.DateRange),
+        GRADES(R.string.tab_grades, Icons.Filled.Star),
         ATTENDANCE(R.string.tab_attendance, Icons.Filled.CheckCircle),
         SETTINGS(R.string.tab_settings, Icons.Filled.Settings),
     }

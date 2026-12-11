@@ -8,8 +8,10 @@ import androidx.glance.appwidget.state.updateAppWidgetState
 import kotlinx.coroutines.launch
 import pl.planlekcji.PlanLekcjiApp
 import pl.planlekcji.domain.ScheduleCalculator
+import pl.planlekcji.notify.EventReminders
 import pl.planlekcji.notify.LessonReminders
 import pl.planlekcji.notify.Notifications
+import pl.planlekcji.sync.QuickSyncAlarm
 import java.time.LocalDateTime
 
 object WidgetRefresher {
@@ -46,7 +48,13 @@ object WidgetRefresher {
         val state = ScheduleCalculator.compute(lessons, now)
 
         val liveShown = Notifications.updateLive(app, settings.live, state, now, lessons)
-        if (!liveOnly) LessonReminders.reschedule(app, lessons, now, settings)
+        if (!liveOnly) {
+            LessonReminders.reschedule(app, lessons, now, settings)
+            // Szybkie sprawdzanie zmian i przypomnienia o sprawdzianach zależą od planu, więc tu też.
+            val loggedIn = app.sessionStore.session.value != null
+            QuickSyncAlarm.reschedule(app, lessons, now, enabled = loggedIn && settings.quickSync)
+            EventReminders.reschedule(app, now)
+        }
 
         if (!anyWidget && !settings.live) {
             BellAlarm.cancel(app)

@@ -50,7 +50,9 @@ import androidx.compose.ui.unit.dp
 import pl.planlekcji.R
 import pl.planlekcji.domain.Lesson
 import pl.planlekcji.domain.LessonStatus
+import pl.planlekcji.domain.NextDaySummary
 import pl.planlekcji.domain.ScheduleState
+import pl.planlekcji.domain.SchoolEvent
 import pl.planlekcji.domain.TimeFormat
 import pl.planlekcji.ui.theme.SubjectColor
 import pl.planlekcji.ui.theme.subjectColor
@@ -301,7 +303,13 @@ private fun QuietCard(label: String, title: String, footer: String?, accent: Col
 
 /** Oś dnia: godzina po lewej, lekcja w kolorze przedmiotu, przerwy jako cienkie wpisy. */
 @Composable
-fun DayTimeline(lessons: List<Lesson>, now: LocalDateTime, current: Lesson?, upcoming: Lesson?) {
+fun DayTimeline(
+    lessons: List<Lesson>,
+    now: LocalDateTime,
+    current: Lesson?,
+    upcoming: Lesson?,
+    events: List<SchoolEvent> = emptyList(),
+) {
     val sorted = lessons.sortedWith(compareBy({ it.start }, { it.number }))
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         sorted.forEachIndexed { index, lesson ->
@@ -315,7 +323,88 @@ fun DayTimeline(lessons: List<Lesson>, now: LocalDateTime, current: Lesson?, upc
                 past = !lesson.endAt.isAfter(now),
                 isCurrent = lesson == current,
                 isNext = lesson == upcoming,
+                events = events.filter { it.matches(lesson) },
             )
+        }
+    }
+}
+
+/** Karta „Jutro”: ile lekcji i od której, zmiany w planie, sprawdziany i szczęśliwy numerek. */
+@Composable
+fun NextDayCard(summary: NextDaySummary, today: LocalDate, onOpen: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val dayLabel = if (summary.date == today.plusDays(1)) {
+        stringResource(R.string.tomorrow).replaceFirstChar { it.uppercase() }
+    } else {
+        TimeFormat.dayName(summary.date.dayOfWeek)
+    }
+    Surface(
+        onClick = onOpen,
+        color = colors.surfaceContainerHigh,
+        shape = RoundedCornerShape(24.dp),
+        border = if (LocalAmoled.current) BorderStroke(1.dp, colors.outlineVariant) else null,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "$dayLabel · ${TimeFormat.dayAndMonth(summary.date)}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.primary,
+                    modifier = Modifier.weight(1f),
+                )
+                summary.luckyNumber?.let {
+                    Surface(color = colors.tertiaryContainer, contentColor = colors.onTertiaryContainer, shape = CircleShape) {
+                        Text(
+                            stringResource(R.string.lucky_number_chip, it.toString()),
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+            }
+            Text(
+                stringResource(
+                    R.string.next_day_lessons,
+                    stringResource(
+                        TimeFormat.polishPlural(summary.count, R.string.lessons_one, R.string.lessons_few, R.string.lessons_many),
+                        summary.count,
+                    ),
+                    TimeFormat.time(summary.first.start),
+                    TimeFormat.time(summary.last.end),
+                ),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                stringResource(R.string.next_day_first, summary.first.subject) +
+                    (summary.first.room?.let { " · " + stringResource(R.string.room, it) } ?: ""),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant,
+            )
+            val changes = listOfNotNull(
+                summary.substitutions.takeIf { it > 0 }?.let {
+                    stringResource(
+                        TimeFormat.polishPlural(it, R.string.substitutions_one, R.string.substitutions_few, R.string.substitutions_many),
+                        it,
+                    )
+                },
+                summary.canceled.takeIf { it > 0 }?.let {
+                    stringResource(TimeFormat.polishPlural(it, R.string.canceled_one, R.string.canceled_few, R.string.canceled_many), it)
+                },
+            )
+            if (changes.isNotEmpty()) {
+                Text(changes.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = colors.tertiary)
+            }
+            summary.events.forEach { event ->
+                Text(
+                    listOfNotNull(event.categoryLabel, event.subject, event.lessonNo?.let { stringResource(R.string.lesson_no, it) })
+                        .joinToString(" · "),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (event.isTest) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (event.isTest) colors.error else colors.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -331,7 +420,7 @@ private fun BreakLabel(minutes: Long) {
 }
 
 @Composable
-private fun TimelineRow(lesson: Lesson, past: Boolean, isCurrent: Boolean, isNext: Boolean) {
+private fun TimelineRow(lesson: Lesson, past: Boolean, isCurrent: Boolean, isNext: Boolean, events: List<SchoolEvent>) {
     val colors = subjectColor(lesson.subject, canceled = lesson.isCanceled)
     val amoled = LocalAmoled.current
     // Na dzwonku: skończona lekcja płynnie przygasa, a nowa bieżąca dostaje obramowanie.
@@ -388,6 +477,17 @@ private fun TimelineRow(lesson: Lesson, past: Boolean, isCurrent: Boolean, isNex
                     )
                     lesson.room?.let {
                         Text(stringResource(R.string.room, it), style = MaterialTheme.typography.bodySmall, color = colors.accent)
+                    }
+                    // Wpis z terminarza na tej lekcji, np. „Sprawdzian: Funkcje kwadratowe”.
+                    events.forEach { event ->
+                        Text(
+                            listOf(event.categoryLabel, event.content).filter { it.isNotBlank() }.joinToString(": "),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (event.isTest) MaterialTheme.colorScheme.error else colors.accent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
                 Spacer(Modifier.width(8.dp))

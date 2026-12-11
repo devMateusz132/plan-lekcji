@@ -78,7 +78,8 @@ fun SettingsRoute(contentPadding: PaddingValues, onOpenAccount: () -> Unit) {
         val before = app.settings.settings.value
         app.settings.update(transform)
         val after = app.settings.settings.value
-        val turnedOn = (!before.changes && after.changes) || (!before.reminders && after.reminders) || (!before.live && after.live)
+        val turnedOn = (!before.changes && after.changes) || (!before.reminders && after.reminders) || (!before.live && after.live) ||
+            (!before.grades && after.grades) || (!before.events && after.events) || (!before.eventReminders && after.eventReminders)
         if (turnedOn && !Notifications.canPost(context) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             app.settings.permissionAsked = true
             permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -126,7 +127,7 @@ fun SettingsRoute(contentPadding: PaddingValues, onOpenAccount: () -> Unit) {
 
             Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
 
-            val anyOn = settings.changes || settings.reminders || settings.live
+            val anyOn = settings.changes || settings.reminders || settings.live || settings.grades || settings.events
             if (anyOn && !canNotify) {
                 Warning(stringResource(R.string.notifications_blocked), stringResource(R.string.open_settings)) {
                     context.startActivity(
@@ -172,6 +173,39 @@ fun SettingsRoute(contentPadding: PaddingValues, onOpenAccount: () -> Unit) {
                 checked = settings.live,
                 onChange = { on -> change { it.copy(live = on) } },
             )
+            SettingSwitch(
+                title = stringResource(R.string.setting_grades),
+                description = stringResource(R.string.setting_grades_description),
+                checked = settings.grades,
+                onChange = { on -> change { it.copy(grades = on) } },
+            )
+            SettingSwitch(
+                title = stringResource(R.string.setting_events),
+                description = stringResource(R.string.setting_events_description),
+                checked = settings.events,
+                onChange = { on -> change { it.copy(events = on) } },
+            )
+            SettingSwitch(
+                title = stringResource(R.string.setting_event_reminders),
+                description = stringResource(R.string.setting_event_reminders_description),
+                checked = settings.eventReminders,
+                onChange = { on -> change { it.copy(eventReminders = on) } },
+            )
+
+            Text(stringResource(R.string.settings_sync_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            SettingSwitch(
+                title = stringResource(R.string.setting_quick_sync),
+                description = stringResource(R.string.setting_quick_sync_description),
+                checked = settings.quickSync,
+                onChange = { on -> change { it.copy(quickSync = on) } },
+            )
+            if (settings.quickSync && !exactAlarms && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                Warning(stringResource(R.string.quick_sync_may_be_late), stringResource(R.string.exact_alarm_button)) {
+                    context.startActivity(
+                        Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, android.net.Uri.parse("package:${context.packageName}")),
+                    )
+                }
+            }
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
             UpdateSection()
         }

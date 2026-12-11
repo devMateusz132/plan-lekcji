@@ -9,10 +9,14 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 import pl.planlekcji.domain.AttendanceEntry
 import pl.planlekcji.domain.AttendanceKind
+import pl.planlekcji.domain.Grade
+import pl.planlekcji.domain.GradeKind
 import pl.planlekcji.domain.Lesson
 import pl.planlekcji.domain.LessonStatus
 import pl.planlekcji.domain.LuckyNumber
+import pl.planlekcji.domain.SchoolEvent
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 
 data class PortalTokens(
@@ -42,6 +46,9 @@ data class Dictionaries(
 
 /** Typ wpisu frekwencji ze słownika szkoły (`Attendances/Types`). */
 data class AttendanceType(val short: String, val name: String, val kind: AttendanceKind)
+
+/** Kategoria ocen ze słownika szkoły (`Grades/Categories`). */
+data class GradeCategory(val name: String, val weight: Int?, val countsToAverage: Boolean)
 
 /**
  * Parsowanie odpowiedzi JSON portalu i API Librusa. Tolerancyjne: brakujące pola
@@ -262,6 +269,110 @@ object LibrusParser {
             val id = obj.str("Id") ?: return@mapNotNull null
             name(obj)?.trim()?.takeIf { it.isNotBlank() }?.let { id to it }
         }.toMap()
+    }
+
+    // ---------- oceny ----------
+
+    /** `Grades/Categories`: id kategorii → nazwa, waga i czy liczy się do średniej. */
+    fun parseGradeCategories(body: String): Map<String, GradeCategory> {
+        val array = root(body)["Categories"] as? JsonArray ?: return emptyMap()
+        return array.mapNotNull { element ->
+            val obj = element as? JsonObject ?: return@mapNotNull null
+            val id = obj.str("Id") ?: return@mapNotNull null
+            id to GradeCategory(
+                name = obj.str("Name")?.trim().orEmpty(),
+                weight = obj.int("Weight"),
+                countsToAverage = obj.primitive("CountToTheAverage")?.let { obj.bool("CountToTheAverage") } ?: true,
+            )
+        }.toMap()
+    }
+
+    /** `Grades/Comments`: id oceny → komentarz nauczyciela. */
+    fun parseGradeComments(body: String): Map<String, String> {
+        val array = root(body)["Comments"] as? JsonArray ?: return emptyMap()
+        return array.mapNotNull { element ->
+            val obj = element as? JsonObject ?: return@mapNotNull null
+            val grade = (obj["Grade"] as? JsonObject)?.str("Id") ?: return@mapNotNull null
+            obj.str("Text")?.trim()?.takeIf { it.isNotBlank() }?.let { grade to it }
+        }.toMap()
+    }
+
+    /** `Grades`: wszystkie oceny ucznia z bieżącego roku szkolnego. */
+    fun parseGrades(
+        body: String,
+        categories: Map<String, GradeCategory>,
+        comments: Map<String, String>,
+        subjects: Map<String, String>,
+        teachers: Map<String, String>,
+    ): List<Grade> {
+        val array = root(body)["Grades"] as? JsonArray ?: return emptyList()
+        return array.mapNotNull { element ->
+            val obj = element as? JsonObject ?: return@mapNotNull null
+            val id = obj.str("Id") ?: return@mapNotNull null
+            val value = obj.str("Grade")?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            val date = obj.str("Date")?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }
+                ?: return@mapNotNull null
+            val category = (obj["Category"] as? JsonObject)?.str("Id")?.let(categories::get)
+            val kind = when {
+                obj.bool("IsFinal") -> GradeKind.FINAL
+                obj.bool("IsFinalProposition") -> GradeKind.FINAL_PROPOSAL
+                obj.bool("IsSemester") -> GradeKind.SEMESTER
+                obj.bool("IsSemesterProposition") -> GradeKind.SEMESTER_PROPOSAL
+                else -> GradeKind.NORMAL
+            }
+            val constituent = obj.primitive("IsConstituent")?.let { obj.bool("IsConstituent") } ?: true
+            Grade(
+                id = id,
+                subject = (obj["Subject"] as? JsonObject)?.str("Id")?.let(subjects::get)?.takeIf { it.isNotBlank() } ?: OTHER_SUBJECT,
+                value = value,
+                category = category?.name.orEmpty(),
+                weight = category?.weight,
+                countsToAverage = constituent && (category?.countsToAverage ?: true),
+                kind = kind,
+                semester = obj.int("Semester")?.takeIf { it == 1 || it == 2 } ?: 1,
+                date = date,
+                addedAt = parseDateTime(obj.str("AddDate")),
+                teacher = (obj["AddedBy"] as? JsonObject)?.str("Id")?.let(teachers::get),
+                comment = comments[id],
+            )
+        }
+    }
+
+    // ---------- terminarz ----------
+
+    /** `HomeWorks/Categories`: id kategorii wpisu terminarza → nazwa („sprawdzian”, „kartkówka”). */
+    fun parseEventCategories(body: String): Map<String, String> =
+        idMap(body, "Categories") { it.str("Name") }
+
+    /** `HomeWorks`: wpisy terminarza klasy (sprawdziany, kartkówki i inne). */
+    fun parseEvents(body: String, categories: Map<String, String>, subjects: Map<String, String>): List<SchoolEvent> {
+        val array = root(body)["HomeWorks"] as? JsonArray ?: return emptyList()
+        return array.mapNotNull { element ->
+            val obj = element as? JsonObject ?: return@mapNotNull null
+            val id = obj.str("Id") ?: return@mapNotNull null
+            val date = obj.str("Date")?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }
+                ?: return@mapNotNull null
+            SchoolEvent(
+                id = id,
+                date = date,
+                lessonNo = obj.int("LessonNo"),
+                subject = (obj["Subject"] as? JsonObject)?.str("Id")?.let(subjects::get)?.takeIf { it.isNotBlank() },
+                category = (obj["Category"] as? JsonObject)?.str("Id")?.let(categories::get)?.trim()?.takeIf { it.isNotBlank() }
+                    ?: DEFAULT_EVENT_CATEGORY,
+                content = obj.str("Content")?.trim().orEmpty(),
+                addedAt = parseDateTime(obj.str("AddDate")),
+            )
+        }
+    }
+
+    /** Wpis terminarza bez kategorii. */
+    const val DEFAULT_EVENT_CATEGORY = "wydarzenie"
+
+    /** „2026-12-11 10:15:00” → data i godzina (null przy innym formacie). */
+    internal fun parseDateTime(text: String?): LocalDateTime? {
+        val value = text?.trim()?.takeIf { it.length >= 16 } ?: return null
+        return runCatching { LocalDateTime.parse(value.take(19).replace(' ', 'T')) }.getOrNull()
+            ?: runCatching { LocalDateTime.parse(value.take(16).replace(' ', 'T')) }.getOrNull()
     }
 
     // ---------- frekwencja ----------

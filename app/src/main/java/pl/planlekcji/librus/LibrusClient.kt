@@ -352,8 +352,21 @@ class LibrusClient(private val log: (String) -> Unit = {}) {
         LibrusParser.parseAttendances(apiGet(auth, "Attendances"), types, lessonSubjects, subjects)
     }
 
+    /** Oceny z bieżącego roku (3 zapytania: kategorie, komentarze, oceny). */
+    suspend fun grades(auth: ApiAuth, dictionaries: Dictionaries) = io {
+        val categories = optionalDictionary { LibrusParser.parseGradeCategories(apiGet(auth, "Grades/Categories")) }
+        val comments = optionalDictionary { LibrusParser.parseGradeComments(apiGet(auth, "Grades/Comments")) }
+        LibrusParser.parseGrades(apiGet(auth, "Grades"), categories, comments, dictionaries.subjects, dictionaries.teachers)
+    }
+
+    /** Terminarz klasy: sprawdziany, kartkówki i inne wpisy (2 zapytania: kategorie, wpisy). */
+    suspend fun events(auth: ApiAuth, dictionaries: Dictionaries) = io {
+        val categories = optionalDictionary { LibrusParser.parseEventCategories(apiGet(auth, "HomeWorks/Categories")) }
+        LibrusParser.parseEvents(apiGet(auth, "HomeWorks"), categories, dictionaries.subjects)
+    }
+
     /** Brak słownika (np. szkoła ukrywa listę sal)nie przerywa synchronizacji — zostaną same identyfikatory. */
-    private inline fun optionalDictionary(load: () -> Map<String, String>): Map<String, String> =
+    private inline fun <T> optionalDictionary(load: () -> Map<String, T>): Map<String, T> =
         try {
             load()
         } catch (e: LibrusException) {

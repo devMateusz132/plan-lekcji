@@ -7,10 +7,16 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [LessonEntity::class, AttendanceEntity::class], version = 2, exportSchema = false)
+@Database(
+    entities = [LessonEntity::class, AttendanceEntity::class, GradeEntity::class, EventEntity::class],
+    version = 3,
+    exportSchema = false,
+)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun lessonDao(): LessonDao
     abstract fun attendanceDao(): AttendanceDao
+    abstract fun gradeDao(): GradeDao
+    abstract fun eventDao(): EventDao
 
     companion object {
         /** 0.7.0: frekwencja. Plan lekcji zostaje, więc widgety działają od razu po aktualizacji. */
@@ -18,9 +24,17 @@ abstract class AppDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) = db.execSQL(AttendanceEntity.CREATE_SQL)
         }
 
+        /** 0.8.0: oceny i terminarz. */
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(GradeEntity.CREATE_SQL)
+                db.execSQL(EventEntity.CREATE_SQL)
+            }
+        }
+
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "plan-lekcji.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
     }
 }

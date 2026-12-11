@@ -1,7 +1,9 @@
 package pl.planlekcji.sync
 
 import android.content.Context
+import android.os.Build
 import androidx.work.Constraints
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
@@ -22,6 +24,11 @@ import java.util.concurrent.TimeUnit
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val app = applicationContext as PlanLekcjiApp
+        // Szybkie sprawdzenie nie ponawia się po błędzie: za kilka minut przyjdzie kolejne.
+        if (inputData.getBoolean(KEY_QUICK, false)) {
+            app.librusSync.quickSync()
+            return Result.success()
+        }
         val result = if (inputData.getBoolean(KEY_NOW, false)) app.librusSync.sync() else app.librusSync.syncIfDue()
         return when (result) {
             LibrusErrorKind.NETWORK, LibrusErrorKind.MAINTENANCE -> Result.retry()
@@ -31,12 +38,29 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
     companion object {
         const val KEY_NOW = "now"
+        const val KEY_QUICK = "quick"
     }
 }
 
 object SyncScheduler {
     private const val PERIODIC = "librus-sync-periodic"
     private const val NOW = "librus-sync-now"
+    private const val QUICK = "librus-sync-quick"
+
+    /**
+     * Szybkie sprawdzenie zmian po alarmie, gdy tylko jest sieć. Na Androidzie 12+ jako zadanie
+     * przyspieszone (rusza od razu także przy oszczędzaniu baterii, w ramach limitu systemu).
+     */
+    fun quickSoon(context: Context) {
+        val builder = OneTimeWorkRequestBuilder<SyncWorker>()
+            .setConstraints(network)
+            .setInputData(workDataOf(SyncWorker.KEY_QUICK to true))
+        // Na starszych Androidach zadanie przyspieszone wymaga usługi pierwszoplanowej, więc tam zwykłe.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+        }
+        WorkManager.getInstance(context).enqueueUniqueWork(QUICK, ExistingWorkPolicy.KEEP, builder.build())
+    }
 
     /** Zmiana w harmonogramie zadania okresowego → podbić, żeby zaktualizować je u obecnych użytkowników. */
     private const val PERIODIC_VERSION = 2
@@ -84,6 +108,7 @@ object SyncScheduler {
         WorkManager.getInstance(context).run {
             cancelUniqueWork(PERIODIC)
             cancelUniqueWork(NOW)
+            cancelUniqueWork(QUICK)
         }
     }
 }

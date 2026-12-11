@@ -19,8 +19,13 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import pl.planlekcji.PlanLekcjiApp
+import pl.planlekcji.data.EventRepository
 import pl.planlekcji.data.ScheduleRepository
 import pl.planlekcji.domain.Lesson
+import pl.planlekcji.domain.LuckyNumber
+import pl.planlekcji.domain.NextDay
+import pl.planlekcji.domain.NextDaySummary
+import pl.planlekcji.domain.SchoolEvent
 import pl.planlekcji.domain.ScheduleCalculator
 import pl.planlekcji.domain.ScheduleState
 import java.time.Clock
@@ -38,6 +43,10 @@ data class TodayUiState(
     val lessonsOfSelectedDay: List<Lesson> = emptyList(),
     val lessonsOfSelectedWeek: List<Lesson> = emptyList(),
     val state: ScheduleState? = null,
+    /** Wpisy terminarza od dziś (sprawdziany i kartkówki oznaczone w planie dnia). */
+    val events: List<SchoolEvent> = emptyList(),
+    /** Karta „Jutro” po ostatniej lekcji dzisiaj. */
+    val nextDay: NextDaySummary? = null,
 ) {
     val isToday: Boolean get() = selectedDate == now.toLocalDate()
     val weekStart: LocalDate get() = mondayOf(selectedDate)
@@ -49,6 +58,8 @@ fun mondayOf(date: LocalDate): LocalDate = date.with(TemporalAdjusters.previousO
 @OptIn(ExperimentalCoroutinesApi::class)
 class TodayViewModel(
     private val repository: ScheduleRepository,
+    private val eventRepository: EventRepository,
+    private val luckyNumber: StateFlow<LuckyNumber?>,
     private val clock: Clock,
 ) : ViewModel() {
 
@@ -76,16 +87,27 @@ class TodayViewModel(
             .distinctUntilChanged()
             .flatMapLatest { (from, to) -> repository.observeLessons(from, to) }
 
+    /** Terminarz od początku wybranego tygodnia (albo od dziś), zmienia się razem z wybranym dniem. */
+    private val events: Flow<List<SchoolEvent>> =
+        combine(ticker.map { it.toLocalDate() }.distinctUntilChanged(), selectedDate) { today, selected -> minOf(today, mondayOf(selected)) }
+            .distinctUntilChanged()
+            .flatMapLatest { from -> eventRepository.observeFrom(from) }
+
+    private val extras: Flow<Pair<List<SchoolEvent>, LuckyNumber?>> = combine(events, luckyNumber) { e, l -> e to l }
+
     val uiState: StateFlow<TodayUiState> =
-        combine(ticker, selectedDate, mode, lessons) { now, selected, currentMode, all ->
+        combine(ticker, selectedDate, mode, lessons, extras) { now, selected, currentMode, all, (schoolEvents, lucky) ->
             val weekStart = mondayOf(selected)
+            val state = ScheduleCalculator.compute(all, now)
             TodayUiState(
                 now = now,
                 selectedDate = selected,
                 mode = currentMode,
                 lessonsOfSelectedDay = all.filter { it.date == selected },
                 lessonsOfSelectedWeek = all.filter { !it.date.isBefore(weekStart) && !it.date.isAfter(weekStart.plusDays(6)) },
-                state = ScheduleCalculator.compute(all, now),
+                state = state,
+                events = schoolEvents,
+                nextDay = NextDay.of(state, all, schoolEvents, lucky),
             )
         }.stateIn(
             scope = viewModelScope,
@@ -116,7 +138,7 @@ class TodayViewModel(
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as PlanLekcjiApp
-                TodayViewModel(app.repository, Clock.systemDefaultZone())
+                TodayViewModel(app.repository, app.events, app.luckyNumbers.luckyNumber, Clock.systemDefaultZone())
             }
         }
     }

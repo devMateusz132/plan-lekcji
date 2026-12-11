@@ -61,6 +61,27 @@
             android:exported="false" />
 
         <receiver
+            android:name=".notify.EventReminderReceiver"
+            android:exported="false" />
+
+        <!-- Szybkie sprawdzanie zmian w dni szkolne (rano co 10 minut i po każdym dzwonku). -->
+        <receiver
+            android:name=".sync.QuickSyncReceiver"
+            android:exported="false" />
+
+        <!-- Kafelek w szybkich ustawieniach: bieżąca lekcja i sala. -->
+        <service
+            android:name=".tile.NowTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_notification"
+            android:label="@string/tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <receiver
             android:name=".update.InstallResultReceiver"
             android:exported="false" />
 

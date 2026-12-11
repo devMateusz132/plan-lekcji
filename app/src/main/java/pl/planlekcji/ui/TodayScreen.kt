@@ -200,6 +200,8 @@ fun TodayScreen(
         } else {
             item { DayStrip(ui.weekStart, ui.selectedDate, ui.now.toLocalDate(), ui.lessonsOfSelectedWeek, onSelectDay) }
             item { NowCard(ui.state, ui.now) }
+            // Po ostatniej lekcji: co czeka jutro (zmiany, sprawdziany, numerek).
+            if (ui.isToday) ui.nextDay?.let { summary -> item { NextDayCard(summary, ui.now.toLocalDate()) { onSelectDay(summary.date) } } }
             if (!ui.isToday) {
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -227,7 +229,7 @@ fun TodayScreen(
                     if (lessons.isEmpty()) {
                         EmptyText(stringResource(R.string.no_lessons_this_day))
                     } else {
-                        DayTimeline(lessons, ui.now, current, upcoming)
+                        DayTimeline(lessons, ui.now, current, upcoming, ui.events.filter { it.date == date })
                     }
                 }
             }
