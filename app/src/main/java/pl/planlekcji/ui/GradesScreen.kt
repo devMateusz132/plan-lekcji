@@ -79,6 +79,7 @@ import java.util.Locale
 @Composable
 fun GradesRoute(
     contentPadding: PaddingValues,
+    onOpenSettings: () -> Unit,
     initialView: GradesView = GradesView.GRADES,
     viewModel: GradesViewModel = viewModel(factory = GradesViewModel.factory(initialView)),
 ) {
@@ -87,6 +88,7 @@ fun GradesRoute(
     GradesScreen(
         ui = ui,
         contentPadding = contentPadding,
+        onOpenSettings = onOpenSettings,
         onRefresh = viewModel::refresh,
         onSemester = viewModel::setSemester,
         onView = viewModel::setView,
@@ -98,6 +100,7 @@ fun GradesRoute(
 fun GradesScreen(
     ui: GradesUiState,
     contentPadding: PaddingValues,
+    onOpenSettings: () -> Unit,
     onRefresh: () -> Unit,
     onSemester: (Int?) -> Unit,
     onView: (GradesView) -> Unit,
@@ -116,7 +119,7 @@ fun GradesScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item { Header(ui, onRefresh) }
+            item { Header(ui, onRefresh, onOpenSettings) }
             item { ViewSwitch(ui.view, onView) }
 
             when (ui.view) {
@@ -159,7 +162,7 @@ fun GradesScreen(
 // ---------- nagłówek i przełączniki ----------
 
 @Composable
-private fun Header(ui: GradesUiState, onRefresh: () -> Unit) {
+private fun Header(ui: GradesUiState, onRefresh: () -> Unit, onOpenSettings: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -177,6 +180,7 @@ private fun Header(ui: GradesUiState, onRefresh: () -> Unit) {
                 Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.grades_refresh))
             }
         }
+        SettingsIconButton(onOpenSettings)
     }
 }
 

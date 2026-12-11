@@ -87,6 +87,7 @@ import java.time.ZoneId
 @Composable
 fun AttendanceRoute(
     contentPadding: PaddingValues,
+    onOpenSettings: () -> Unit,
     viewModel: AttendanceViewModel = viewModel(factory = AttendanceViewModel.Factory),
 ) {
     val ui by viewModel.uiState.collectAsStateWithLifecycle()
@@ -95,6 +96,7 @@ fun AttendanceRoute(
     AttendanceScreen(
         ui = ui,
         contentPadding = contentPadding,
+        onOpenSettings = onOpenSettings,
         onRefresh = viewModel::refresh,
         onPeriod = viewModel::setPeriod,
         onView = viewModel::setView,
@@ -107,6 +109,7 @@ fun AttendanceRoute(
 fun AttendanceScreen(
     ui: AttendanceUiState,
     contentPadding: PaddingValues,
+    onOpenSettings: () -> Unit,
     onRefresh: () -> Unit,
     onPeriod: (AttendancePeriod) -> Unit,
     onView: (AttendanceView) -> Unit,
@@ -131,7 +134,7 @@ fun AttendanceScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item { Header(ui, onRefresh) }
+            item { Header(ui, onRefresh, onOpenSettings) }
             item { PeriodPicker(ui.period, ui.hasSecondSemester, onPeriod) }
             ui.status.attendanceError?.let { error -> item { ErrorCard(error, hasData = !ui.entries.isNullOrEmpty()) } }
 
@@ -197,7 +200,7 @@ fun AttendanceScreen(
 // ---------- nagłówek i przełączniki ----------
 
 @Composable
-private fun Header(ui: AttendanceUiState, onRefresh: () -> Unit) {
+private fun Header(ui: AttendanceUiState, onRefresh: () -> Unit, onOpenSettings: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -215,6 +218,7 @@ private fun Header(ui: AttendanceUiState, onRefresh: () -> Unit) {
                 Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.attendance_refresh))
             }
         }
+        SettingsIconButton(onOpenSettings)
     }
 }
 

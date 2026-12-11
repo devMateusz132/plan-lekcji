@@ -71,6 +71,7 @@ fun TodayRoute(
     mode: ViewMode,
     contentPadding: PaddingValues,
     onOpenAccount: () -> Unit,
+    onOpenSettings: () -> Unit,
     onShowDay: () -> Unit,
     viewModel: TodayViewModel = viewModel(factory = TodayViewModel.Factory),
 ) {
@@ -118,6 +119,7 @@ fun TodayRoute(
         contentPadding = contentPadding,
         chip = chip,
         onOpenAccount = onOpenAccount,
+        onOpenSettings = onOpenSettings,
         showExactAlarmHint = needsExactAlarm,
         onGrantExactAlarm = {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -143,6 +145,7 @@ fun TodayScreen(
     contentPadding: PaddingValues,
     chip: SyncChip,
     onOpenAccount: () -> Unit,
+    onOpenSettings: () -> Unit,
     showExactAlarmHint: Boolean,
     onGrantExactAlarm: () -> Unit,
     onSelectDay: (LocalDate) -> Unit,
@@ -161,7 +164,7 @@ fun TodayScreen(
     val direction = LocalLayoutDirection.current
 
     if (week && LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
-        LandscapeWeek(ui, contentPadding, chip, current, onOpenAccount, onOpenDay, onPrevious, onNext, onToday)
+        LandscapeWeek(ui, contentPadding, chip, current, onOpenAccount, onOpenSettings, onOpenDay, onPrevious, onNext, onToday)
         return
     }
 
@@ -178,7 +181,7 @@ fun TodayScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { ScreenHeader(ui, chip, onOpenAccount) }
+        item { ScreenHeader(ui, chip, onOpenAccount, onOpenSettings) }
         item { UpdateBanner() }
         if (showExactAlarmHint) item { ExactAlarmHint(onGrantExactAlarm) }
 
@@ -266,6 +269,7 @@ private fun LandscapeWeek(
     chip: SyncChip,
     current: pl.planlekcji.domain.Lesson?,
     onOpenAccount: () -> Unit,
+    onOpenSettings: () -> Unit,
     onOpenDay: (LocalDate) -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
@@ -305,6 +309,7 @@ private fun LandscapeWeek(
             }
             Spacer(Modifier.weight(1f))
             ChipButton(chip, onOpenAccount)
+            SettingsIconButton(onOpenSettings)
         }
         if (ui.lessonsOfSelectedWeek.isEmpty()) {
             EmptyText(stringResource(R.string.no_lessons_this_week))
@@ -330,7 +335,7 @@ data class SyncChip(val text: String, val tone: Tone, val lucky: String? = null)
 }
 
 @Composable
-private fun ScreenHeader(ui: TodayUiState, chip: SyncChip, onOpenAccount: () -> Unit) {
+private fun ScreenHeader(ui: TodayUiState, chip: SyncChip, onOpenAccount: () -> Unit, onOpenSettings: () -> Unit) {
     val week = ui.mode == ViewMode.WEEK
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.weight(1f)) {
@@ -345,6 +350,7 @@ private fun ScreenHeader(ui: TodayUiState, chip: SyncChip, onOpenAccount: () -> 
             )
         }
         ChipButton(chip, onOpenAccount)
+        SettingsIconButton(onOpenSettings)
     }
 }
 

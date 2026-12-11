@@ -81,10 +81,12 @@ class MainActivity : ComponentActivity() {
                     mutableStateOf(if (requested == Notifications.TAB_GRADES || requested == Notifications.TAB_EVENTS) Tab.GRADES else Tab.TODAY)
                 }
                 var showAccount by rememberSaveable { mutableStateOf(false) }
+                // Ustawienia otwiera zębatka w nagłówku ekranów (dolny pasek ma tylko 4 zakładki).
+                var showSettings by rememberSaveable { mutableStateOf(false) }
                 val weekLandscape by app.settings.weekLandscape.collectAsStateWithLifecycle()
 
                 // Tydzień obraca ekran do poziomu; pozostałe ekrany wracają do ustawienia telefonu.
-                val wantLandscape = tab == Tab.WEEK && weekLandscape && !showAccount
+                val wantLandscape = tab == Tab.WEEK && weekLandscape && !showAccount && !showSettings
                 DisposableEffect(wantLandscape) {
                     requestedOrientation = if (wantLandscape) {
                         ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -109,7 +111,19 @@ class MainActivity : ComponentActivity() {
                     AccountRoute(onBack = { showAccount = false })
                     return@PlanLekcjiTheme
                 }
+                if (showSettings) {
+                    BackHandler { showSettings = false }
+                    Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
+                        SettingsRoute(
+                            contentPadding = WindowInsets.safeDrawing.asPaddingValues(),
+                            onOpenAccount = { showAccount = true },
+                            onBack = { showSettings = false },
+                        )
+                    }
+                    return@PlanLekcjiTheme
+                }
                 if (tab != Tab.TODAY) BackHandler { tab = Tab.TODAY }
+                val openSettings = { showSettings = true }
 
                 val content: @Composable (PaddingValues) -> Unit = { padding ->
                     // Zmiana zakładki: krótkie przenikanie zamiast twardego przeskoku.
@@ -119,11 +133,11 @@ class MainActivity : ComponentActivity() {
                                 mode = if (current == Tab.WEEK) ViewMode.WEEK else ViewMode.DAY,
                                 contentPadding = padding,
                                 onOpenAccount = { showAccount = true },
+                                onOpenSettings = openSettings,
                                 onShowDay = { tab = Tab.TODAY },
                             )
-                            Tab.GRADES -> GradesRoute(contentPadding = padding, initialView = gradesView)
-                            Tab.ATTENDANCE -> AttendanceRoute(contentPadding = padding)
-                            Tab.SETTINGS -> SettingsRoute(contentPadding = padding, onOpenAccount = { showAccount = true })
+                            Tab.GRADES -> GradesRoute(contentPadding = padding, onOpenSettings = openSettings, initialView = gradesView)
+                            Tab.ATTENDANCE -> AttendanceRoute(contentPadding = padding, onOpenSettings = openSettings)
                         }
                     }
                 }
@@ -204,7 +218,6 @@ class MainActivity : ComponentActivity() {
         WEEK(R.string.tab_week, Icons.Filled.DateRange),
         GRADES(R.string.tab_grades, Icons.Filled.Star),
         ATTENDANCE(R.string.tab_attendance, Icons.Filled.CheckCircle),
-        SETTINGS(R.string.tab_settings, Icons.Filled.Settings),
     }
 
     private companion object {

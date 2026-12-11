@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -53,7 +55,7 @@ import pl.planlekcji.widget.BellAlarm
 import pl.planlekcji.widget.WidgetRefresher
 
 @Composable
-fun SettingsRoute(contentPadding: PaddingValues, onOpenAccount: () -> Unit) {
+fun SettingsRoute(contentPadding: PaddingValues, onOpenAccount: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val app = context.applicationContext as PlanLekcjiApp
     val settings by app.settings.settings.collectAsStateWithLifecycle()
@@ -96,7 +98,12 @@ fun SettingsRoute(contentPadding: PaddingValues, onOpenAccount: () -> Unit) {
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(stringResource(R.string.settings), style = MaterialTheme.typography.headlineMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+                }
+                Text(stringResource(R.string.settings), style = MaterialTheme.typography.headlineMedium)
+            }
 
             // Konto Librus — przejście do logowania / wylogowania.
             Surface(
@@ -209,6 +216,14 @@ fun SettingsRoute(contentPadding: PaddingValues, onOpenAccount: () -> Unit) {
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
             UpdateSection()
         }
+    }
+}
+
+/** Zębatka w nagłówku ekranów, która otwiera ustawienia. */
+@Composable
+fun SettingsIconButton(onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.settings))
     }
 }
 
