@@ -45,12 +45,6 @@ class GradeStatsTest {
     }
 
     @Test
-    fun whatIf() {
-        val grades = listOf(grade("1", "4", weight = 2))
-        assertEquals((4.0 * 2 + 6.0 * 2) / 4, GradeStats.averageWith(grades, 6.0, 2)!!, 1e-9)
-    }
-
-    @Test
     fun bySubjectFiltersSemesterAndKeepsSummary() {
         val grades = listOf(
             grade("1", "5", semester = 1),

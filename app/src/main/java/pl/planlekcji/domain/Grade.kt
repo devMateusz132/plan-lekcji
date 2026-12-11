@@ -62,10 +62,6 @@ object GradeStats {
     /** Średnia ważona (bez wag w szkole: zwykła). Null, gdy nie ma ocen do średniej. */
     fun average(grades: List<Grade>): Double? = weighted(countable(grades).map { it.numeric!! to (it.weight ?: 1) })
 
-    /** Średnia po dopisaniu jednej oceny o wartości [value] i wadze [weight] („co jeśli dostanę…”). */
-    fun averageWith(grades: List<Grade>, value: Double, weight: Int): Double? =
-        weighted(countable(grades).map { it.numeric!! to (it.weight ?: 1) } + (value to weight))
-
     private fun weighted(values: List<Pair<Double, Int>>): Double? {
         val weights = values.sumOf { it.second }
         if (weights <= 0) return null

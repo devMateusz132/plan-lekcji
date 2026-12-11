@@ -222,8 +222,6 @@
     <string name="grades_no_category">Ocena</string>
     <string name="grades_weight">waga %1$d</string>
     <string name="grades_not_counted">nie liczy się do średniej</string>
-    <string name="grades_what_if">Co jeśli dostanę…</string>
-    <string name="grades_what_if_result">Średnia po tej ocenie: %1$s</string>
     <string name="grades_error">Nie udało się pobrać ocen</string>
     <string name="grades_error_stale">Nie udało się odświeżyć ocen, widać ostatnio pobrane</string>
     <string name="grades_error_unexpected">Librus nie udostępnił ocen (szkoła mogła je ukryć) albo odpowiedział w nieoczekiwany sposób. Spróbuj później.</string>

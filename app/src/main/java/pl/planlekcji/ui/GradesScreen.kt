@@ -301,10 +301,6 @@ private fun SubjectGradesCard(subject: SubjectGrades, expanded: Boolean, onToggl
             AnimatedVisibility(visible = expanded, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
                     subject.grades.forEach { GradeRow(it) }
-                    if (subject.grades.any { it.numeric != null }) {
-                        HorizontalDivider()
-                        WhatIf(subject)
-                    }
                 }
             }
         }
@@ -336,47 +332,6 @@ private fun GradeRow(grade: Grade) {
             grade.comment?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        }
-    }
-}
-
-/** „Co jeśli dostanę…”: średnia po dopisaniu jednej oceny o wybranej wartości i wadze. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun WhatIf(subject: SubjectGrades) {
-    var value by remember(subject.subject) { mutableStateOf<Int?>(null) }
-    var weight by remember(subject.subject) { mutableStateOf(1) }
-    val weighted = subject.grades.any { (it.weight ?: 1) != 1 }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(R.string.grades_what_if), style = MaterialTheme.typography.titleSmall)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            (1..6).forEach { option ->
-                FilterChip(
-                    selected = value == option,
-                    onClick = { value = if (value == option) null else option },
-                    label = { Text(option.toString()) },
-                )
-            }
-        }
-        if (weighted) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                (1..5).forEach { option ->
-                    FilterChip(
-                        selected = weight == option,
-                        onClick = { weight = option },
-                        label = { Text(stringResource(R.string.grades_weight, option)) },
-                    )
-                }
-            }
-        }
-        value?.let { chosen ->
-            val after = GradeStats.averageWith(subject.grades, chosen.toDouble(), weight)
-            Text(
-                stringResource(R.string.grades_what_if_result, after?.let(::formatAverage) ?: "-"),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = after?.let { gradeColor(it) } ?: MaterialTheme.colorScheme.onSurface,
-            )
         }
     }
 }
