@@ -56,10 +56,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -351,14 +349,13 @@ private fun GradeRow(grade: Grade, improved: List<Grade>) {
     }
 }
 
-/** Ocena jak w Librusie, na tle w kolorze zależnym od wartości. Poprawiona ocena jest przygaszona i przekreślona. */
+/** Ocena jak w Librusie, na tle w kolorze zależnym od wartości. */
 @Composable
-private fun GradeBadge(grade: Grade, superseded: Boolean = false) {
+private fun GradeBadge(grade: Grade) {
     val color = grade.numeric?.let { gradeColor(it) } ?: MaterialTheme.colorScheme.outline
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .alpha(if (superseded) 0.55f else 1f)
             .widthIn(min = 36.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(color.copy(alpha = 0.16f))
@@ -369,7 +366,6 @@ private fun GradeBadge(grade: Grade, superseded: Boolean = false) {
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
             color = color,
-            textDecoration = if (superseded) TextDecoration.LineThrough else null,
         )
     }
 }
@@ -389,7 +385,7 @@ private fun GradeGroupBadge(group: List<Grade>) {
         modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
     ) {
         Text("[", style = MaterialTheme.typography.titleMedium, color = bracket)
-        group.forEachIndexed { index, grade -> GradeBadge(grade, superseded = index < group.lastIndex) }
+        group.forEach { GradeBadge(it) }
         Text("]", style = MaterialTheme.typography.titleMedium, color = bracket)
     }
 }
