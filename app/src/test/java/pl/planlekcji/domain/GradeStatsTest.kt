@@ -61,6 +61,18 @@ class GradeStatsTest {
     }
 
     @Test
+    fun improvementReplacesOriginalInAverageAndGroups() {
+        val original = grade("1", "1").copy(improvedById = "2")
+        val improvement = grade("2", "4")
+        val other = grade("3", "5")
+        val grades = listOf(other, improvement, original)
+        assertEquals(4.5, GradeStats.average(grades)!!, 1e-9)
+        assertEquals(listOf(listOf("3"), listOf("1", "2")), GradeStats.groups(grades).map { group -> group.map { it.id } })
+        assertEquals(listOf("1"), GradeStats.improvedBy(improvement, grades).map { it.id })
+        assertEquals(listOf("3", "2"), GradeStats.recent(grades, 5).map { it.id }.sorted().reversed())
+    }
+
+    @Test
     fun addedGrades() {
         val grades = listOf(grade("1", "5"), grade("2", "4"))
         assertEquals(listOf("2"), GradeStats.added(setOf("1"), grades).map { it.id })

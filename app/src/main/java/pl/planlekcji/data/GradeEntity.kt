@@ -29,6 +29,7 @@ data class GradeEntity(
     val addedAtMillis: Long?,
     val teacher: String?,
     val comment: String?,
+    val improvedById: String?,
 ) {
     fun toDomain() = Grade(
         id = id,
@@ -43,6 +44,7 @@ data class GradeEntity(
         addedAt = addedAtMillis?.let { LocalDateTime.ofInstant(Instant.ofEpochMilli(it), ZoneId.systemDefault()) },
         teacher = teacher,
         comment = comment,
+        improvedById = improvedById,
     )
 
     companion object {
@@ -59,13 +61,18 @@ data class GradeEntity(
             addedAtMillis = grade.addedAt?.atZone(ZoneId.systemDefault())?.toInstant()?.toEpochMilli(),
             teacher = grade.teacher,
             comment = grade.comment,
+            improvedById = grade.improvedById,
         )
 
         /** Tabela dodana w wersji 3 bazy (0.8.0), musi zgadzać się z polami encji. */
         const val CREATE_SQL = "CREATE TABLE IF NOT EXISTS `grades` (" +
             "`id` TEXT NOT NULL, `subject` TEXT NOT NULL, `value` TEXT NOT NULL, `category` TEXT NOT NULL, " +
             "`weight` INTEGER, `countsToAverage` INTEGER NOT NULL, `kind` TEXT NOT NULL, `semester` INTEGER NOT NULL, " +
-            "`epochDay` INTEGER NOT NULL, `addedAtMillis` INTEGER, `teacher` TEXT, `comment` TEXT, PRIMARY KEY(`id`))"
+            "`epochDay` INTEGER NOT NULL, `addedAtMillis` INTEGER, `teacher` TEXT, `comment` TEXT, `improvedById` TEXT, " +
+            "PRIMARY KEY(`id`))"
+
+        /** 0.8.3: poprawy ocen. */
+        const val ADD_IMPROVED_BY_SQL = "ALTER TABLE `grades` ADD COLUMN `improvedById` TEXT"
     }
 }
 

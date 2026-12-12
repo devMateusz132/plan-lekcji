@@ -276,7 +276,7 @@ class LibrusSync(
                 grades.replace(loaded)
                 status.gradesSucceeded(now)
                 if (current.gradesAtMillis != null && notify.grades) {
-                    Notifications.showNewGrades(context, GradeStats.added(previous, loaded))
+                    Notifications.showNewGrades(context, GradeStats.added(previous, loaded), loaded)
                 }
             } catch (e: LibrusException) {
                 if (e.kind == LibrusErrorKind.SESSION_EXPIRED) throw e

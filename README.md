@@ -10,7 +10,7 @@ Aplikacja na Androida do błyskawicznego sprawdzania planu lekcji: **co jest ter
 - **Widget „Lekcje dnia”**: lista lekcji z podświetloną bieżącą, odwołane przekreślone, zastępstwa oznaczone.
 - **Widok dnia i tygodnia** w aplikacji: oś dnia z przerwami, duża karta „Teraz” z odliczaniem, przesuwanie palcem między dniami. Tydzień obraca się do poziomu i mieści cały plan z pełnymi nazwami (można wyłączyć w ustawieniach).
 - **Frekwencja**: łączna frekwencja i z każdego przedmiotu (od najniższej), liczba nieobecności nieusprawiedliwionych i usprawiedliwionych, spóźnień i zwolnień, lista nieobecności dzień po dniu, podział na semestry i ostrzeżenie przy frekwencji poniżej 75%.
-- **Oceny**: średnia ważona z każdego przedmiotu i ogólna, ostatnie oceny, propozycje i oceny śródroczne oraz roczne i szczegóły oceny (kategoria, waga, nauczyciel, komentarz). Powiadomienie o nowej ocenie.
+- **Oceny**: średnia ważona z każdego przedmiotu i ogólna, ostatnie oceny, propozycje i oceny śródroczne oraz roczne i szczegóły oceny (kategoria, waga, nauczyciel, komentarz). Poprawy ocen jak w Librusie w nawiasie, np. „[1 4]”; do średniej liczy się poprawa zamiast poprawionej oceny. Powiadomienie o nowej ocenie.
 - **Terminarz**: sprawdziany, kartkówki i inne wpisy klasy w zakładce „Oceny” i przy lekcji w planie dnia. Powiadomienie o nowym wpisie i przypomnienie o 18:00 dzień przed sprawdzianem lub kartkówką.
 - **Karta „Jutro”**: po ostatniej lekcji ekran „Dziś” pokazuje następny dzień nauki: liczbę lekcji i godziny, pierwszy przedmiot, zastępstwa i odwołane lekcje, sprawdziany i szczęśliwy numerek.
 - **Kafelek w szybkich ustawieniach**: bieżąca albo najbliższa lekcja z salą; dotknięcie otwiera aplikację.

@@ -56,6 +56,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -134,7 +138,7 @@ fun GradesScreen(
                         ui.subjects.isEmpty() -> item { EmptyState(stringResource(R.string.grades_empty_period)) }
                         else -> {
                             item { OverallCard(ui.overall, ui.subjects.count { it.average != null }) }
-                            if (ui.recent.isNotEmpty()) item { RecentCard(ui.recent) }
+                            if (ui.recent.isNotEmpty()) item { RecentCard(ui.recent, ui.grades) }
                             items(ui.subjects, key = { "g-" + it.subject }) { subject ->
                                 SubjectGradesCard(
                                     subject = subject,
@@ -238,13 +242,13 @@ private fun OverallCard(overall: Double?, subjectsWithAverage: Int) {
 }
 
 @Composable
-private fun RecentCard(recent: List<Grade>) {
+private fun RecentCard(recent: List<Grade>, all: List<Grade>) {
     AppCard {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.grades_recent), style = MaterialTheme.typography.titleSmall)
             recent.forEach { grade ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    GradeBadge(grade)
+                    GradeGroupBadge(GradeStats.improvedBy(grade, all) + grade)
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(grade.subject, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -286,9 +290,10 @@ private fun SubjectGradesCard(subject: SubjectGrades, expanded: Boolean, onToggl
                     color = subject.average?.let { gradeColor(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            // Oceny w jednym przewijanym wierszu, od najnowszej.
+            // Oceny w jednym przewijanym wierszu, od najnowszej; poprawa razem z poprawioną oceną w nawiasie.
+            val groups = GradeStats.groups(subject.grades)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                subject.grades.forEach { GradeBadge(it) }
+                groups.forEach { GradeGroupBadge(it) }
             }
             subject.summary.forEach { grade ->
                 Text(
@@ -300,7 +305,7 @@ private fun SubjectGradesCard(subject: SubjectGrades, expanded: Boolean, onToggl
             }
             AnimatedVisibility(visible = expanded, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
-                    subject.grades.forEach { GradeRow(it) }
+                    groups.forEach { group -> GradeRow(group.last(), improved = group.dropLast(1)) }
                 }
             }
         }
@@ -308,9 +313,9 @@ private fun SubjectGradesCard(subject: SubjectGrades, expanded: Boolean, onToggl
 }
 
 @Composable
-private fun GradeRow(grade: Grade) {
+private fun GradeRow(grade: Grade, improved: List<Grade>) {
     Row(verticalAlignment = Alignment.Top) {
-        GradeBadge(grade)
+        GradeGroupBadge(improved + grade)
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -329,6 +334,16 @@ private fun GradeRow(grade: Grade) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (improved.isNotEmpty()) {
+                Text(
+                    stringResource(
+                        R.string.grades_improvement_of,
+                        improved.joinToString(", ") { "${it.value} (${TimeFormat.shortDayAndDate(it.date)})" },
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             grade.comment?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -336,19 +351,46 @@ private fun GradeRow(grade: Grade) {
     }
 }
 
-/** Ocena jak w Librusie, na tle w kolorze zależnym od wartości. */
+/** Ocena jak w Librusie, na tle w kolorze zależnym od wartości. Poprawiona ocena jest przygaszona i przekreślona. */
 @Composable
-private fun GradeBadge(grade: Grade) {
+private fun GradeBadge(grade: Grade, superseded: Boolean = false) {
     val color = grade.numeric?.let { gradeColor(it) } ?: MaterialTheme.colorScheme.outline
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
+            .alpha(if (superseded) 0.55f else 1f)
             .widthIn(min = 36.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(color.copy(alpha = 0.16f))
             .padding(horizontal = 8.dp, vertical = 4.dp),
     ) {
-        Text(grade.value, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = color)
+        Text(
+            grade.value,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = color,
+            textDecoration = if (superseded) TextDecoration.LineThrough else null,
+        )
+    }
+}
+
+/** Jedna ocena albo poprawa z poprawianymi ocenami w nawiasie kwadratowym, jak w Librusie „[1 4]”. */
+@Composable
+private fun GradeGroupBadge(group: List<Grade>) {
+    if (group.size == 1) {
+        GradeBadge(group.single())
+        return
+    }
+    val bracket = MaterialTheme.colorScheme.onSurfaceVariant
+    val description = stringResource(R.string.grades_improvement_description, group.dropLast(1).joinToString(", ") { it.value }, group.last().value)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
+    ) {
+        Text("[", style = MaterialTheme.typography.titleMedium, color = bracket)
+        group.forEachIndexed { index, grade -> GradeBadge(grade, superseded = index < group.lastIndex) }
+        Text("]", style = MaterialTheme.typography.titleMedium, color = bracket)
     }
 }
 

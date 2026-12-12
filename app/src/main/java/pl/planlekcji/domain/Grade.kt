@@ -22,6 +22,8 @@ data class Grade(
     val addedAt: LocalDateTime?,
     val teacher: String?,
     val comment: String?,
+    /** Id oceny, która poprawia tę ocenę (w Librusie para w nawiasie, np. „[1 4]”); null, gdy nie poprawiona. */
+    val improvedById: String? = null,
 ) {
     /** Wartość liczbowa do średniej albo null dla ocen opisowych („np”, „+”, „bz”). */
     val numeric: Double? get() = GradeStats.numericValue(value)
@@ -55,9 +57,39 @@ object GradeStats {
         }
     }
 
-    /** Oceny liczone do średniej: cząstkowe, z wartością liczbową, z kategorii liczonej do średniej. */
+    /**
+     * Oceny liczone do średniej: cząstkowe, z wartością liczbową, z kategorii liczonej do średniej.
+     * Ocena poprawiona nie liczy się, zamiast niej liczy się poprawa.
+     */
     fun countable(grades: List<Grade>): List<Grade> =
-        grades.filter { it.kind == GradeKind.NORMAL && it.countsToAverage && it.numeric != null && (it.weight ?: 1) > 0 }
+        grades.filter {
+            it.kind == GradeKind.NORMAL && it.countsToAverage && it.numeric != null && (it.weight ?: 1) > 0 && it.improvedById == null
+        }
+
+    /**
+     * Oceny do pokazania obok siebie: poprawa razem z ocenami, które poprawia, jak w Librusie „[1 4]”.
+     * Każda grupa jest od najstarszej do najnowszej i stoi w miejscu najnowszej oceny z [grades].
+     */
+    fun groups(grades: List<Grade>): List<List<Grade>> {
+        val ids = grades.map { it.id }.toSet()
+        val originalOf = grades.filter { it.improvedById != null }.associateBy { it.improvedById!! }
+        return grades
+            .filterNot { it.improvedById != null && it.improvedById in ids }
+            .map { latest ->
+                val chain = mutableListOf(latest)
+                var current = latest
+                while (true) {
+                    val older = originalOf[current.id]?.takeIf { it !in chain } ?: break
+                    chain.add(0, older)
+                    current = older
+                }
+                chain
+            }
+    }
+
+    /** Oceny poprawione przez [grade] (od najstarszej), szukane w [all]. */
+    fun improvedBy(grade: Grade, all: List<Grade>): List<Grade> =
+        groups(all).firstOrNull { it.last().id == grade.id }?.dropLast(1).orEmpty()
 
     /** Średnia ważona (bez wag w szkole: zwykła). Null, gdy nie ma ocen do średniej. */
     fun average(grades: List<Grade>): Double? = weighted(countable(grades).map { it.numeric!! to (it.weight ?: 1) })
@@ -100,5 +132,5 @@ object GradeStats {
 
     /** Ostatnio wpisane oceny (do sekcji „Ostatnie oceny”). */
     fun recent(grades: List<Grade>, limit: Int): List<Grade> =
-        grades.sortedWith(compareByDescending<Grade> { it.addedAt ?: it.date.atStartOfDay() }).take(limit)
+        grades.filter { it.improvedById == null }.sortedWith(compareByDescending<Grade> { it.addedAt ?: it.date.atStartOfDay() }).take(limit)
 }

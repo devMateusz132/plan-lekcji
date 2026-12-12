@@ -334,6 +334,8 @@ object LibrusParser {
                 addedAt = parseDateTime(obj.str("AddDate")),
                 teacher = (obj["AddedBy"] as? JsonObject)?.str("Id")?.let(teachers::get),
                 comment = comments[id],
+                // Poprawiona ocena wskazuje swoją poprawę: `"Improvement": {"Id": 123}`.
+                improvedById = (obj["Improvement"] as? JsonObject)?.str("Id")?.takeIf { it.isNotBlank() && it != id },
             )
         }
     }

@@ -19,6 +19,7 @@ import androidx.core.content.ContextCompat
 import pl.planlekcji.R
 import pl.planlekcji.domain.ChangeText
 import pl.planlekcji.domain.Grade
+import pl.planlekcji.domain.GradeStats
 import pl.planlekcji.domain.Lesson
 import pl.planlekcji.domain.SchoolEvent
 import pl.planlekcji.domain.ScheduleChange
@@ -69,13 +70,24 @@ object Notifications {
     }
 
     /** Nowe oceny po synchronizacji: jedna w tytule, kilka jako lista. Dotknięcie otwiera zakładkę „Oceny”. */
-    fun showNewGrades(context: Context, grades: List<Grade>) {
+    fun showNewGrades(context: Context, grades: List<Grade>, all: List<Grade>) {
         if (grades.isEmpty() || !canPost(context)) return
+        // Poprawa pokazuje się jak w Librusie: „[1 4]”.
+        fun shown(grade: Grade): String {
+            val improved = GradeStats.improvedBy(grade, all)
+            return if (improved.isEmpty()) grade.value else "[" + (improved + grade).joinToString(" ") { it.value } + "]"
+        }
         val lines = grades.map { grade ->
-            listOfNotNull("${grade.subject}: ${grade.value}", grade.category.takeIf { it.isNotBlank() }).joinToString(" · ")
+            listOfNotNull("${grade.subject}: ${shown(grade)}", grade.category.takeIf { it.isNotBlank() }).joinToString(" · ")
         }
         val title = if (grades.size == 1) {
-            context.getString(R.string.notify_new_grade, grades.single().value, grades.single().subject)
+            val grade = grades.single()
+            val improved = GradeStats.improvedBy(grade, all)
+            if (improved.isEmpty()) {
+                context.getString(R.string.notify_new_grade, grade.value, grade.subject)
+            } else {
+                context.getString(R.string.notify_improved_grade, improved.last().value, grade.value, grade.subject)
+            }
         } else {
             context.getString(
                 TimeFormat.polishPlural(grades.size, R.string.notify_new_grades_one, R.string.notify_new_grades_few, R.string.notify_new_grades_many),

@@ -220,6 +220,9 @@
     <string name="grades_overall_hint">Średnia ze średnich przedmiotów (%1$d)</string>
     <string name="grades_recent">Ostatnie oceny</string>
     <string name="grades_no_category">Ocena</string>
+    <string name="grades_improvement_of">Poprawa oceny: %1$s</string>
+    <string name="grades_improvement_description">Ocena %1$s poprawiona na %2$s</string>
+    <string name="notify_improved_grade">Poprawa oceny: %1$s na %2$s z przedmiotu %3$s</string>
     <string name="grades_weight">waga %1$d</string>
     <string name="grades_not_counted">nie liczy się do średniej</string>
     <string name="grades_error">Nie udało się pobrać ocen</string>

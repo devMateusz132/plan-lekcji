@@ -46,6 +46,19 @@ class GradesParserTest {
     }
 
     @Test
+    fun parsesImprovement() {
+        val grades = LibrusParser.parseGrades(
+            """{"Grades":[
+                {"Id":200,"Subject":{"Id":5},"Grade":"1","Date":"2026-11-20","Semester":1,"Improvement":{"Id":201,"Url":"x"}},
+                {"Id":201,"Subject":{"Id":5},"Grade":"4","Date":"2026-12-05","Semester":1}
+            ]}""",
+            emptyMap(), emptyMap(), mapOf("5" to "Matematyka"), emptyMap(),
+        )
+        assertEquals("201", grades[0].improvedById)
+        assertNull(grades[1].improvedById)
+    }
+
+    @Test
     fun parsesEvents() {
         val categories = LibrusParser.parseEventCategories("""{"Categories":[{"Id":3,"Name":"kartkówka"}]}""")
         val events = LibrusParser.parseEvents(
