@@ -64,7 +64,11 @@ data class GradeEntity(
             improvedById = grade.improvedById,
         )
 
-        /** Tabela dodana w wersji 3 bazy (0.8.0), musi zgadzać się z polami encji. */
+        /**
+         * Tabela dodana w wersji 3 bazy (0.8.0), musi zgadzać się z polami encji.
+         * Uwaga: ma już kolumny z późniejszych wersji bazy, więc każda migracja, która dodaje
+         * kolumnę do `grades`, musi najpierw sprawdzić, czy jej nie ma (patrz MIGRATION_3_4).
+         */
         const val CREATE_SQL = "CREATE TABLE IF NOT EXISTS `grades` (" +
             "`id` TEXT NOT NULL, `subject` TEXT NOT NULL, `value` TEXT NOT NULL, `category` TEXT NOT NULL, " +
             "`weight` INTEGER, `countsToAverage` INTEGER NOT NULL, `kind` TEXT NOT NULL, `semester` INTEGER NOT NULL, " +

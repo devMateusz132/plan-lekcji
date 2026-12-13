@@ -32,10 +32,22 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        /** 0.8.3: poprawy ocen („[1 4]”). Pobrane oceny uzupełnią się przy najbliższej synchronizacji. */
+        /**
+         * 0.8.3: poprawy ocen („[1 4]”). Pobrane oceny uzupełnią się przy najbliższej synchronizacji.
+         * Przy aktualizacji z 0.7.x (baza 2) MIGRATION_2_3 tworzy `grades` z aktualnego CREATE_SQL,
+         * który ma już `improvedById`, więc kolumnę dodajemy tylko wtedy, gdy jej brakuje.
+         */
         private val MIGRATION_3_4 = object : Migration(3, 4) {
-            override fun migrate(db: SupportSQLiteDatabase) = db.execSQL(GradeEntity.ADD_IMPROVED_BY_SQL)
+            override fun migrate(db: SupportSQLiteDatabase) {
+                if (!db.hasColumn("grades", "improvedById")) db.execSQL(GradeEntity.ADD_IMPROVED_BY_SQL)
+            }
         }
+
+        private fun SupportSQLiteDatabase.hasColumn(table: String, column: String): Boolean =
+            query("PRAGMA table_info(`$table`)").use { c ->
+                val nameIdx = c.getColumnIndexOrThrow("name")
+                generateSequence { if (c.moveToNext()) c.getString(nameIdx) else null }.any { it == column }
+            }
 
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "plan-lekcji.db")
