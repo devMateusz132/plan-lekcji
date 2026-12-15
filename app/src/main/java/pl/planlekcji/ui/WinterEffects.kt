@@ -27,6 +27,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -74,17 +77,32 @@ private fun systemMotionEnabled(context: Context): Boolean {
     return scale > 0f && !powerSave
 }
 
-/** Treść aplikacji z warstwą padającego śniegu nad nią (warstwa nie łapie dotyku). */
+/**
+ * Treść aplikacji z padającym śniegiem (warstwa nie łapie dotyku). Śnieg jest osadzony
+ * w scenie: przewinięcie listy przesuwa płatki razem z treścią, bliższe mocniej niż dalsze,
+ * więc nie wygląda jak naklejka na ekranie.
+ */
 @Composable
 fun WithSnowfall(content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxSize()) {
+    val winter = rememberWinterEffects()
+    val field = remember { SnowField() }
+    val scrollConnection = remember(field) {
+        object : NestedScrollConnection {
+            // Dostajemy przesunięcie, które lista faktycznie wykonała (także przy rzucie palcem).
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                field.scrollBy(consumed)
+                return Offset.Zero
+            }
+        }
+    }
+    Box(Modifier.fillMaxSize().then(if (winter) Modifier.nestedScroll(scrollConnection) else Modifier)) {
         content()
-        if (rememberWinterEffects()) SnowfallOverlay()
+        if (winter) SnowfallOverlay(field)
     }
 }
 
 @Composable
-private fun SnowfallOverlay() {
+private fun SnowfallOverlay(field: SnowField) {
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     // Aplikacja w tle albo zasłonięta: pętla klatek staje, telefon nic nie liczy.
     if (!rememberMotionAllowed(lifecycleState.isAtLeast(Lifecycle.State.RESUMED))) return
@@ -93,7 +111,6 @@ private fun SnowfallOverlay() {
     // Na jasnym tle biały płatek znika, więc tam jest chłodny szaroniebieski.
     val color = if (dark) Color.White else Color(0xFF8DA2BA)
     val density = LocalDensity.current.density
-    val field = remember { SnowField() }
     var frame by remember { mutableLongStateOf(0L) }
 
     LaunchedEffect(field) {
@@ -125,6 +142,8 @@ private class Flake(
     val swayFrequency: Float,
     val phase: Float,
     val windFactor: Float,
+    /** Jaką część przewinięcia płatek wykonuje razem z treścią (paralaksa: dalsze mniej). */
+    val scrollFactor: Float,
 )
 
 /**
@@ -166,7 +185,28 @@ private class SnowField {
             swayFrequency = 0.25f + random.nextFloat() * 0.4f,
             phase = random.nextFloat() * 2f * PI.toFloat(),
             windFactor = 0.5f + 0.25f * depth,
+            scrollFactor = 0.55f + 0.225f * depth,
         )
+    }
+
+    /** Treść przewinęła się o [delta] pikseli: płatki jadą razem z nią i zawijają się na brzegach. */
+    fun scrollBy(delta: Offset) {
+        if (width <= 0f || height <= 0f || (delta.x == 0f && delta.y == 0f)) return
+        for (f in flakes) {
+            f.x += delta.x * f.scrollFactor
+            f.y += delta.y * f.scrollFactor
+            wrap(f)
+        }
+    }
+
+    /** Płatek, który wyjechał za ekran, wraca z przeciwnej strony (śniegu nie ubywa). */
+    private fun wrap(f: Flake) {
+        val spanY = height + f.radius * 2
+        val spanX = width + f.radius * 8
+        while (f.y < -f.radius) f.y += spanY
+        while (f.y - f.radius > height) f.y -= spanY
+        while (f.x < -f.radius * 4) f.x += spanX
+        while (f.x > width + f.radius * 4) f.x -= spanX
     }
 
     private fun wind(): Float {
