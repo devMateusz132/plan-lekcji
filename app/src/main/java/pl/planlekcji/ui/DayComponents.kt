@@ -128,6 +128,14 @@ fun DayStrip(
 /** Duża karta „Teraz” w kolorze bieżącego (albo najbliższego) przedmiotu. */
 @Composable
 fun NowCard(state: ScheduleState?, now: LocalDateTime) {
+    // Zimą na karcie leży czapka śniegu (ten sam promień rogów co karty).
+    SnowCapped(enabled = rememberWinterEffects(), cornerRadius = 24.dp) {
+        NowCardContent(state, now)
+    }
+}
+
+@Composable
+private fun NowCardContent(state: ScheduleState?, now: LocalDateTime) {
     when (state) {
         is ScheduleState.InLesson -> {
             val lesson = state.lesson

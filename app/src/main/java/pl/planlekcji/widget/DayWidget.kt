@@ -54,7 +54,7 @@ class DayWidget : GlanceAppWidget() {
         provideContent {
             val data = rememberWidgetData(preloaded)
             GlanceTheme {
-                DayContent(data.lessons, data.now)
+                SnowCapFrame(data.now) { DayContent(data.lessons, data.now) }
             }
         }
     }

@@ -99,6 +99,8 @@
     <string name="theme_amoled">AMOLED</string>
     <string name="setting_week_landscape">Tydzień poziomo</string>
     <string name="setting_week_landscape_description">Zakładka „Tydzień” obraca ekran, żeby cały tydzień zmieścił się z pełnymi nazwami przedmiotów.</string>
+    <string name="setting_winter_effects">Efekty zimowe</string>
+    <string name="setting_winter_effects_description">Od grudnia do końca lutego pada delikatny śnieg, a na karcie „Teraz” i widgetach leży czapka śniegu. Dotknij karty, żeby ją strącić. Śnieg nie pada przy oszczędzaniu baterii.</string>
     <string name="settings_title">Powiadomienia</string>
     <!-- Nazwa aplikacji jest w app/build.gradle.kts (inna dla wersji debug). -->
     <string name="setting_changes">Zmiany w planie</string>

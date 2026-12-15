@@ -47,7 +47,7 @@ class NowWidget : GlanceAppWidget() {
         provideContent {
             val data = rememberWidgetData(preloaded)
             GlanceTheme {
-                NowContent(data.lessons, data.now)
+                SnowCapFrame(data.now) { NowContent(data.lessons, data.now) }
             }
         }
     }

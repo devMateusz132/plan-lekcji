@@ -30,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import pl.planlekcji.PlanLekcjiApp
 import pl.planlekcji.R
 import pl.planlekcji.notify.AppTheme
+import pl.planlekcji.widget.WidgetRefresher
 
 /** Wybór wyglądu: trzy karty z miniaturką (tło + akcent + kolor przedmiotu). */
 @Composable
@@ -55,6 +56,25 @@ fun ThemePicker() {
             )
         }
         Switch(checked = weekLandscape, onCheckedChange = app.settings::setWeekLandscape)
+    }
+
+    val winterEffects by app.settings.winterEffects.collectAsStateWithLifecycle()
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(stringResource(R.string.setting_winter_effects), style = MaterialTheme.typography.titleMedium)
+            Text(
+                stringResource(R.string.setting_winter_effects_description),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(
+            checked = winterEffects,
+            onCheckedChange = { on ->
+                app.settings.setWinterEffects(on)
+                WidgetRefresher.refreshAsync(app) // czapka śniegu na widgetach
+            },
+        )
     }
 }
 

@@ -74,6 +74,15 @@ class SettingsStore(context: Context) {
         weekLandscapeState.value = enabled
     }
 
+    /** Padający śnieg i czapka śniegu na karcie „Teraz” i widgetach (tylko w sezonie zimowym). */
+    private val winterEffectsState = MutableStateFlow(prefs.getBoolean(KEY_WINTER_EFFECTS, true))
+    val winterEffects: StateFlow<Boolean> = winterEffectsState.asStateFlow()
+
+    fun setWinterEffects(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_WINTER_EFFECTS, enabled).apply()
+        winterEffectsState.value = enabled
+    }
+
     /** Czy już raz pytaliśmy o zgodę na powiadomienia (żeby nie męczyć przy każdym otwarciu). */
     var permissionAsked: Boolean
         get() = prefs.getBoolean(KEY_PERMISSION_ASKED, false)
@@ -91,6 +100,7 @@ class SettingsStore(context: Context) {
         const val KEY_PERMISSION_ASKED = "permission_asked"
         const val KEY_THEME = "theme"
         const val KEY_WEEK_LANDSCAPE = "week_landscape"
+        const val KEY_WINTER_EFFECTS = "winter_effects"
     }
 }
 

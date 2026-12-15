@@ -73,7 +73,8 @@ class MainActivity : ComponentActivity() {
                 )
                 onDispose { }
             }
-            PlanLekcjiTheme(theme = theme) {
+            // Zimą nad całą aplikacją pada delikatny śnieg (warstwa nie łapie dotyku).
+            PlanLekcjiTheme(theme = theme) { WithSnowfall {
                 // Powiadomienie o ocenach lub terminarzu otwiera od razu zakładkę „Oceny”.
                 val requested = intent?.getStringExtra(Notifications.EXTRA_TAB)
                 val gradesView = if (requested == Notifications.TAB_EVENTS) GradesView.EVENTS else GradesView.GRADES
@@ -103,13 +104,13 @@ class MainActivity : ComponentActivity() {
                 val session by app.sessionStore.session.collectAsStateWithLifecycle()
                 if (session == null) {
                     AccountRoute(onBack = null)
-                    return@PlanLekcjiTheme
+                    return@WithSnowfall
                 }
 
                 if (showAccount) {
                     BackHandler { showAccount = false }
                     AccountRoute(onBack = { showAccount = false })
-                    return@PlanLekcjiTheme
+                    return@WithSnowfall
                 }
                 if (showSettings) {
                     BackHandler { showSettings = false }
@@ -120,7 +121,7 @@ class MainActivity : ComponentActivity() {
                             onBack = { showSettings = false },
                         )
                     }
-                    return@PlanLekcjiTheme
+                    return@WithSnowfall
                 }
                 if (tab != Tab.TODAY) BackHandler { tab = Tab.TODAY }
                 val openSettings = { showSettings = true }
@@ -186,7 +187,7 @@ class MainActivity : ComponentActivity() {
                         content = content,
                     )
                 }
-            }
+            } }
         }
     }
 

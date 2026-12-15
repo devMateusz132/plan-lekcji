@@ -19,9 +19,19 @@ import androidx.glance.layout.height
 import androidx.glance.background
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.color.ColorProvider
+import androidx.glance.Image
+import androidx.glance.ImageProvider
+import androidx.glance.LocalSize
 import androidx.glance.layout.Box
+import androidx.glance.layout.Column
+import androidx.glance.layout.ContentScale
+import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxHeight
+import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.padding
 import androidx.glance.layout.width
+import pl.planlekcji.domain.WinterSeason
 import androidx.glance.unit.ColorProvider
 import pl.planlekcji.ui.theme.SubjectPalette
 import androidx.glance.text.FontWeight
@@ -129,6 +139,37 @@ fun SubjectBar(subject: String, height: androidx.compose.ui.unit.Dp? = null) {
             .background(subjectAccent(subject)),
     ) {}
 }
+
+/**
+ * Zimą (i przy włączonych efektach) na górnej krawędzi widgetu leży czapka śniegu.
+ * Widget zaczyna się wtedy kilka dp niżej, a czapka zachodzi na jego krawędź.
+ * W najmniejszym rozmiarze miejsca jest za mało, więc widget zostaje bez zmian.
+ */
+@Composable
+fun SnowCapFrame(now: LocalDateTime, content: @Composable () -> Unit) {
+    val app = LocalContext.current.applicationContext as PlanLekcjiApp
+    val show = app.settings.winterEffects.value &&
+        WinterSeason.isActive(now.toLocalDate()) &&
+        LocalSize.current.height >= SNOW_CAP_MIN_HEIGHT
+    if (!show) {
+        content()
+        return
+    }
+    Box(modifier = GlanceModifier.fillMaxSize()) {
+        Column(modifier = GlanceModifier.fillMaxSize()) {
+            Spacer(GlanceModifier.height(7.dp))
+            Box(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) { content() }
+        }
+        Image(
+            provider = ImageProvider(R.drawable.widget_snow_cap),
+            contentDescription = null,
+            contentScale = ContentScale.FillBounds,
+            modifier = GlanceModifier.fillMaxWidth().height(8.dp).padding(horizontal = 6.dp),
+        )
+    }
+}
+
+private val SNOW_CAP_MIN_HEIGHT = 80.dp
 
 fun roomLabel(context: Context, lesson: Lesson): String? =
     lesson.room?.let { context.getString(R.string.room, it) }
