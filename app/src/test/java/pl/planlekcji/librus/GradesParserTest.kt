@@ -59,25 +59,6 @@ class GradesParserTest {
     }
 
     @Test
-    fun improvementLinkedFromNewerGradeStillMarksOlderAsImproved() {
-        // Librus potrafi podać link po stronie poprawy: nowsza „4” wskazuje starszą „1”.
-        val grades = LibrusParser.parseGrades(
-            """{"Grades":[
-                {"Id":301,"Subject":{"Id":5},"Grade":"4","Date":"2026-12-05","Semester":1,"Improvement":{"Id":300,"Url":"x"}},
-                {"Id":300,"Subject":{"Id":5},"Grade":"1","Date":"2026-11-20","Semester":1}
-            ]}""",
-            emptyMap(), emptyMap(), mapOf("5" to "Matematyka"), emptyMap(),
-        )
-        val byId = grades.associateBy { it.id }
-        assertEquals("301", byId.getValue("300").improvedById)
-        assertNull(byId.getValue("301").improvedById)
-        assertEquals(
-            listOf(listOf("1", "4")),
-            pl.planlekcji.domain.GradeStats.groups(grades.sortedByDescending { it.date }).map { group -> group.map { it.value } },
-        )
-    }
-
-    @Test
     fun parsesEvents() {
         val categories = LibrusParser.parseEventCategories("""{"Categories":[{"Id":3,"Name":"kartkówka"}]}""")
         val events = LibrusParser.parseEvents(

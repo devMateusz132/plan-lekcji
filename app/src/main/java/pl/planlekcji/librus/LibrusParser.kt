@@ -306,7 +306,7 @@ object LibrusParser {
         teachers: Map<String, String>,
     ): List<Grade> {
         val array = root(body)["Grades"] as? JsonArray ?: return emptyList()
-        val parsed = array.mapNotNull { element ->
+        return array.mapNotNull { element ->
             val obj = element as? JsonObject ?: return@mapNotNull null
             val id = obj.str("Id") ?: return@mapNotNull null
             val value = obj.str("Grade")?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
@@ -334,31 +334,10 @@ object LibrusParser {
                 addedAt = parseDateTime(obj.str("AddDate")),
                 teacher = (obj["AddedBy"] as? JsonObject)?.str("Id")?.let(teachers::get),
                 comment = comments[id],
-                // Para poprawy: `"Improvement": {"Id": 123}`. Kierunek ustala orientImprovements.
+                // Poprawiona ocena wskazuje swoją poprawę: `"Improvement": {"Id": 123}`.
                 improvedById = (obj["Improvement"] as? JsonObject)?.str("Id")?.takeIf { it.isNotBlank() && it != id },
             )
         }
-        return orientImprovements(parsed)
-    }
-
-    /**
-     * Librus łączy poprawę z poprawianą oceną polem `Improvement`, ale nie zawsze po tej stronie,
-     * której się spodziewamy. Kierunek ustalamy więc po czasie: w każdej połączonej parze starsza
-     * ocena jest poprawiana, a nowsza jest poprawą. Link do oceny spoza listy zostaje bez zmian.
-     */
-    private fun orientImprovements(grades: List<Grade>): List<Grade> {
-        val byId = grades.associateBy { it.id }
-        val order = compareBy<Grade>({ it.date }, { it.addedAt ?: it.date.atStartOfDay() }, { it.id.toLongOrNull() ?: Long.MAX_VALUE })
-        val improvedBy = HashMap<String, String?>()
-        for (g in grades) {
-            val other = g.improvedById?.let(byId::get) ?: continue
-            val (older, newer) = if (order.compare(g, other) <= 0) g to other else other to g
-            improvedBy.putIfAbsent(g.id, null)
-            improvedBy.putIfAbsent(other.id, null)
-            improvedBy[older.id] = newer.id
-        }
-        if (improvedBy.isEmpty()) return grades
-        return grades.map { g -> if (g.id in improvedBy) g.copy(improvedById = improvedBy[g.id]) else g }
     }
 
     // ---------- terminarz ----------
