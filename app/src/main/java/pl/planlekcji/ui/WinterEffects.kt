@@ -25,8 +25,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -46,6 +49,7 @@ import pl.planlekcji.domain.WinterSeason
 import pl.planlekcji.ui.theme.LocalDarkTheme
 import java.time.LocalDate
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -89,8 +93,10 @@ fun WithSnowfall(content: @Composable () -> Unit) {
     val scrollConnection = remember(field) {
         object : NestedScrollConnection {
             // Dostajemy przesunięcie, które lista faktycznie wykonała (także przy rzucie palcem).
+            // Liczy się tylko pion: przesunięcie poziomego paska (np. ocen) to ruch małego
+            // fragmentu treści, a nie całej sceny, więc śnieg ma wtedy stać.
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                field.scrollBy(consumed)
+                field.scrollBy(consumed.y)
                 return Offset.Zero
             }
         }
@@ -144,7 +150,34 @@ private class Flake(
     val windFactor: Float,
     /** Jaką część przewinięcia płatek wykonuje razem z treścią (paralaksa: dalsze mniej). */
     val scrollFactor: Float,
+    /** Obrót płatka w stopniach i prędkość obrotu w stopniach na sekundę. */
+    var rotation: Float,
+    val spin: Float,
 )
+
+/**
+ * Kształt płatka śniegu o promieniu 1: sześć ramion, każde z dwiema parami gałązek.
+ * Rysowany kreską i skalowany do rozmiaru płatka, więc liczy się go tylko raz.
+ */
+private val FLAKE_SHAPE: Path = Path().apply {
+    for (arm in 0 until 6) {
+        val a = arm * PI.toFloat() / 3f
+        val dx = cos(a)
+        val dy = sin(a)
+        moveTo(0f, 0f)
+        lineTo(dx, dy)
+        for ((at, len) in listOf(0.45f to 0.32f, 0.72f to 0.22f)) {
+            val bx = dx * at
+            val by = dy * at
+            for (side in listOf(-1f, 1f)) {
+                val b = a + side * PI.toFloat() / 4f
+                moveTo(bx, by)
+                lineTo(bx + cos(b) * len, by + sin(b) * len)
+            }
+        }
+    }
+}
+private val FLAKE_STROKE = Stroke(width = 0.17f, cap = StrokeCap.Round)
 
 /**
  * Płatki w trzech warstwach głębi: dalsze są mniejsze, wolniejsze i bledsze, co daje
@@ -178,23 +211,24 @@ private class SnowField {
         return Flake(
             x = random.nextFloat() * width,
             y = y,
-            radius = (1.1f + 0.7f * depth + random.nextFloat() * 0.5f) * d,
+            radius = (2.4f + 1.2f * depth + random.nextFloat() * 0.8f) * d,
             speed = (16f + 15f * depth + random.nextFloat() * 8f) * d,
-            alpha = 0.28f + 0.17f * depth + random.nextFloat() * 0.08f,
+            alpha = 0.35f + 0.2f * depth + random.nextFloat() * 0.08f,
             swayAmplitude = (5f + random.nextFloat() * 9f) * d,
             swayFrequency = 0.25f + random.nextFloat() * 0.4f,
             phase = random.nextFloat() * 2f * PI.toFloat(),
             windFactor = 0.5f + 0.25f * depth,
             scrollFactor = 0.55f + 0.225f * depth,
+            rotation = random.nextFloat() * 60f,
+            spin = (8f + random.nextFloat() * 22f) * (if (random.nextBoolean()) 1f else -1f),
         )
     }
 
-    /** Treść przewinęła się o [delta] pikseli: płatki jadą razem z nią i zawijają się na brzegach. */
-    fun scrollBy(delta: Offset) {
-        if (width <= 0f || height <= 0f || (delta.x == 0f && delta.y == 0f)) return
+    /** Treść przewinęła się w pionie o [deltaY] pikseli: płatki jadą razem z nią i zawijają się na brzegach. */
+    fun scrollBy(deltaY: Float) {
+        if (width <= 0f || height <= 0f || deltaY == 0f) return
         for (f in flakes) {
-            f.x += delta.x * f.scrollFactor
-            f.y += delta.y * f.scrollFactor
+            f.y += deltaY * f.scrollFactor
             wrap(f)
         }
     }
@@ -227,6 +261,7 @@ private class SnowField {
         for (f in flakes) {
             f.y += f.speed * dt
             f.x += wind * f.windFactor * dt
+            f.rotation = (f.rotation + f.spin * dt) % 360f
             if (f.y - f.radius > height) {
                 f.y = -f.radius - random.nextFloat() * 20f * density
                 f.x = random.nextFloat() * width
@@ -240,7 +275,13 @@ private class SnowField {
         val twoPi = 2f * PI.toFloat()
         for (f in flakes) {
             val sway = sin(f.phase + time * f.swayFrequency * twoPi) * f.swayAmplitude
-            scope.drawCircle(color.copy(alpha = f.alpha), f.radius, Offset(f.x + sway, f.y))
+            scope.withTransform({
+                translate(f.x + sway, f.y)
+                rotate(f.rotation, pivot = Offset.Zero)
+                scale(f.radius, f.radius, pivot = Offset.Zero)
+            }) {
+                drawPath(FLAKE_SHAPE, color.copy(alpha = f.alpha), style = FLAKE_STROKE)
+            }
         }
     }
 
