@@ -11,6 +11,7 @@ import pl.planlekcji.domain.AttendanceEntry
 import pl.planlekcji.domain.AttendanceKind
 import pl.planlekcji.domain.Grade
 import pl.planlekcji.domain.GradeKind
+import pl.planlekcji.domain.GradeStats
 import pl.planlekcji.domain.Lesson
 import pl.planlekcji.domain.LessonStatus
 import pl.planlekcji.domain.LuckyNumber
@@ -306,7 +307,7 @@ object LibrusParser {
         teachers: Map<String, String>,
     ): List<Grade> {
         val array = root(body)["Grades"] as? JsonArray ?: return emptyList()
-        return array.mapNotNull { element ->
+        val parsed = array.mapNotNull { element ->
             val obj = element as? JsonObject ?: return@mapNotNull null
             val id = obj.str("Id") ?: return@mapNotNull null
             val value = obj.str("Grade")?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
@@ -334,10 +335,11 @@ object LibrusParser {
                 addedAt = parseDateTime(obj.str("AddDate")),
                 teacher = (obj["AddedBy"] as? JsonObject)?.str("Id")?.let(teachers::get),
                 comment = comments[id],
-                // Poprawiona ocena wskazuje swoją poprawę: `"Improvement": {"Id": 123}`.
+                // Para poprawy: `"Improvement": {"Id": 123}`. Kierunek ustala GradeStats.orientImprovements.
                 improvedById = (obj["Improvement"] as? JsonObject)?.str("Id")?.takeIf { it.isNotBlank() && it != id },
             )
         }
+        return GradeStats.orientImprovements(parsed)
     }
 
     // ---------- terminarz ----------

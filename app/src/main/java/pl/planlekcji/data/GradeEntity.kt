@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import pl.planlekcji.domain.Grade
 import pl.planlekcji.domain.GradeKind
+import pl.planlekcji.domain.GradeStats
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -103,7 +104,9 @@ abstract class GradeDao {
 }
 
 class GradeRepository(private val dao: GradeDao) {
-    fun observe(): Flow<List<Grade>> = dao.observeAll().map { rows -> rows.map(GradeEntity::toDomain) }
+    // Pary poprawy ustawiane przy każdym odczycie, więc działa to też na ocenach zapisanych wcześniej.
+    fun observe(): Flow<List<Grade>> =
+        dao.observeAll().map { rows -> GradeStats.orientImprovements(rows.map(GradeEntity::toDomain)) }
 
     suspend fun ids(): Set<String> = dao.ids().toSet()
 

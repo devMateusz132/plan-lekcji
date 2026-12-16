@@ -73,6 +73,18 @@ class GradeStatsTest {
     }
 
     @Test
+    fun orientPutsOlderGradeFirstWhicheverSideHoldsTheLink() {
+        val older = grade("10", "1").copy(date = LocalDate.of(2026, 11, 20))
+        val newer = grade("11", "4").copy(date = LocalDate.of(2026, 12, 5))
+        // Link po stronie poprawy (nowsza wskazuje starszą) i po stronie poprawianej oceny.
+        for (pair in listOf(listOf(newer.copy(improvedById = "10"), older), listOf(newer, older.copy(improvedById = "11")))) {
+            val oriented = GradeStats.orientImprovements(pair)
+            assertEquals(listOf(listOf("1", "4")), GradeStats.groups(oriented).map { group -> group.map { it.value } })
+            assertEquals(4.0, GradeStats.average(oriented)!!, 1e-9)
+        }
+    }
+
+    @Test
     fun addedGrades() {
         val grades = listOf(grade("1", "5"), grade("2", "4"))
         assertEquals(listOf("2"), GradeStats.added(setOf("1"), grades).map { it.id })

@@ -130,6 +130,27 @@ object GradeStats {
     fun added(previousIds: Set<String>, current: List<Grade>): List<Grade> =
         current.filter { it.id !in previousIds }.sortedWith(compareBy({ it.subject }, { it.date }))
 
+    /**
+     * Ustawia pary poprawy po czasie: w każdej parze połączonej przez [Grade.improvedById] starsza
+     * ocena jest poprawiana, a nowsza jest poprawą. Librus podaje to powiązanie raz po jednej, raz
+     * po drugiej stronie, a od tego zależy kolejność w nawiasie („[1 4]”: najpierw stara ocena)
+     * i to, która ocena liczy się do średniej. Link do oceny spoza listy zostaje bez zmian.
+     */
+    fun orientImprovements(grades: List<Grade>): List<Grade> {
+        val byId = grades.associateBy { it.id }
+        val order = compareBy<Grade>({ it.date }, { it.addedAt ?: it.date.atStartOfDay() }, { it.id.toLongOrNull() ?: Long.MAX_VALUE })
+        val improvedBy = HashMap<String, String?>()
+        for (g in grades) {
+            val other = g.improvedById?.let(byId::get) ?: continue
+            val (older, newer) = if (order.compare(g, other) <= 0) g to other else other to g
+            improvedBy.putIfAbsent(g.id, null)
+            improvedBy.putIfAbsent(other.id, null)
+            improvedBy[older.id] = newer.id
+        }
+        if (improvedBy.isEmpty()) return grades
+        return grades.map { g -> if (g.id in improvedBy) g.copy(improvedById = improvedBy[g.id]) else g }
+    }
+
     /** Ostatnio wpisane oceny (do sekcji „Ostatnie oceny”). */
     fun recent(grades: List<Grade>, limit: Int): List<Grade> =
         grades.filter { it.improvedById == null }.sortedWith(compareByDescending<Grade> { it.addedAt ?: it.date.atStartOfDay() }).take(limit)
