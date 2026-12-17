@@ -172,7 +172,8 @@ fun TodayScreen(
         modifier = Modifier
             .fillMaxSize()
             // Przesunięcie palcem w bok: następny / poprzedni dzień (w widoku tygodnia — tydzień).
-            .swipeNavigation(onPrevious, onNext),
+            .swipeNavigation(onPrevious, onNext)
+            .snowScroll(),
         contentPadding = PaddingValues(
             start = contentPadding.calculateStartPadding(direction) + 16.dp,
             end = contentPadding.calculateEndPadding(direction) + 16.dp,

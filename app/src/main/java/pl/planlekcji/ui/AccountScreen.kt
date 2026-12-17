@@ -62,6 +62,7 @@ fun AccountRoute(onBack: (() -> Unit)?, viewModel: AccountViewModel = viewModel(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .snowScroll()
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),

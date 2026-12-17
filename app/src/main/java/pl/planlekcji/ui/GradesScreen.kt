@@ -44,6 +44,8 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -110,9 +112,25 @@ fun GradesScreen(
     val direction = LocalLayoutDirection.current
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
 
-    PullToRefreshBox(isRefreshing = ui.status.running, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
+    val pullState = rememberPullToRefreshState()
+    PullToRefreshBox(
+        isRefreshing = ui.status.running,
+        onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize(),
+        state = pullState,
+        // Kółko odświeżania wysuwa się spod paska stanu, a nie zza niego na nagłówek.
+        indicator = {
+            PullToRefreshDefaults.Indicator(
+                state = pullState,
+                isRefreshing = ui.status.running,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = contentPadding.calculateTopPadding()),
+            )
+        },
+    ) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().snowScroll(),
             contentPadding = PaddingValues(
                 start = contentPadding.calculateStartPadding(direction) + 16.dp,
                 end = contentPadding.calculateEndPadding(direction) + 16.dp,

@@ -94,6 +94,7 @@ fun SettingsRoute(contentPadding: PaddingValues, onOpenAccount: () -> Unit, onBa
             modifier = Modifier
                 .fillMaxSize()
                 .padding(contentPadding)
+                .snowScroll()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),

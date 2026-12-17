@@ -12,28 +12,40 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
@@ -81,15 +93,28 @@ private fun systemMotionEnabled(context: Context): Boolean {
     return scale > 0f && !powerSave
 }
 
+/** Połączenie przewijania listy ze śniegiem; null, gdy śnieg jest wyłączony. */
+private val LocalSnowScroll = staticCompositionLocalOf<NestedScrollConnection?> { null }
+
+/** Obszary, nad którymi śnieg nie pada (np. dolny pasek zakładek); null, gdy śnieg jest wyłączony. */
+private val LocalSnowShelter = staticCompositionLocalOf<SnowShelter?> { null }
+
+/** Prostokąty (we współrzędnych okna) zasłaniające śnieg. Zmiana od razu przerysowuje warstwę. */
+private class SnowShelter {
+    val areas = mutableStateMapOf<Any, Rect>()
+}
+
 /**
  * Treść aplikacji z padającym śniegiem (warstwa nie łapie dotyku). Śnieg jest osadzony
  * w scenie: przewinięcie listy przesuwa płatki razem z treścią, bliższe mocniej niż dalsze,
- * więc nie wygląda jak naklejka na ekranie.
+ * więc nie wygląda jak naklejka na ekranie. Listy podpinają się przez [snowScroll],
+ * a paski nawigacji chowają się spod śniegu przez [snowFree].
  */
 @Composable
 fun WithSnowfall(content: @Composable () -> Unit) {
     val winter = rememberWinterEffects()
     val field = remember { SnowField() }
+    val shelter = remember { SnowShelter() }
     val scrollConnection = remember(field) {
         object : NestedScrollConnection {
             // Dostajemy przesunięcie, które lista faktycznie wykonała (także przy rzucie palcem).
@@ -101,14 +126,45 @@ fun WithSnowfall(content: @Composable () -> Unit) {
             }
         }
     }
-    Box(Modifier.fillMaxSize().then(if (winter) Modifier.nestedScroll(scrollConnection) else Modifier)) {
-        content()
-        if (winter) SnowfallOverlay(field)
+    CompositionLocalProvider(
+        LocalSnowScroll provides if (winter) scrollConnection else null,
+        LocalSnowShelter provides if (winter) shelter else null,
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            content()
+            if (winter) SnowfallOverlay(field, shelter)
+        }
+    }
+}
+
+/**
+ * Śnieg przesuwa się razem z tą listą. Modyfikator kładzie się na samej liście (przed
+ * `verticalScroll`, a w `LazyColumn` w parametrze `modifier`), czyli pod `PullToRefreshBox`.
+ * Dzięki temu śnieg widzi tylko przewinięcie treści, a nie pociągnięcie do odświeżenia,
+ * którego lista nie wykonuje (wcześniej płatki zjeżdżały wtedy w dół i już nie wracały).
+ */
+fun Modifier.snowScroll(): Modifier = composed {
+    val connection = LocalSnowScroll.current
+    if (connection == null) Modifier else Modifier.nestedScroll(connection)
+}
+
+/** Nad tym elementem (np. paskiem zakładek) śnieg nie pada: płatki znikają za nim. */
+fun Modifier.snowFree(): Modifier = composed {
+    val shelter = LocalSnowShelter.current
+    if (shelter == null) {
+        Modifier
+    } else {
+        val key = remember { Any() }
+        DisposableEffect(shelter, key) { onDispose { shelter.areas.remove(key) } }
+        Modifier.onGloballyPositioned { coordinates ->
+            val bounds = coordinates.boundsInWindow()
+            if (shelter.areas[key] != bounds) shelter.areas[key] = bounds
+        }
     }
 }
 
 @Composable
-private fun SnowfallOverlay(field: SnowField) {
+private fun SnowfallOverlay(field: SnowField, shelter: SnowShelter) {
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     // Aplikacja w tle albo zasłonięta: pętla klatek staje, telefon nic nie liczy.
     if (!rememberMotionAllowed(lifecycleState.isAtLeast(Lifecycle.State.RESUMED))) return
@@ -130,10 +186,24 @@ private fun SnowfallOverlay(field: SnowField) {
         }
     }
 
-    Canvas(Modifier.fillMaxSize()) {
+    // Położenie warstwy w oknie: obszary bez śniegu są zapisane we współrzędnych okna.
+    var origin by remember { mutableStateOf(Offset.Zero) }
+
+    Canvas(
+        Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { origin = it.positionInWindow() },
+    ) {
         frame // odczyt stanu: płótno rysuje się na nowo co klatkę, bez rekompozycji
         field.resize(size, density)
-        field.draw(this, color)
+        val hidden = Path()
+        for (area in shelter.areas.values) hidden.addRect(area.translate(-origin))
+        if (hidden.isEmpty) {
+            field.draw(this, color)
+        } else {
+            // Płatki nad paskiem zakładek nie są rysowane: wyglądają, jakby spadały za pasek.
+            clipPath(hidden, clipOp = ClipOp.Difference) { field.draw(this, color) }
+        }
     }
 }
 

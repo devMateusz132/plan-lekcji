@@ -161,7 +161,7 @@ fun WeekGridLandscape(
             verticalArrangement = Arrangement.spacedBy(gap),
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+                .then(if (scrollable) Modifier.snowScroll().verticalScroll(rememberScrollState()) else Modifier),
         ) {
             Row(modifier = Modifier.fillMaxWidth().height(headerHeight)) {
                 Box(Modifier.width(landscapeNumberColumn))

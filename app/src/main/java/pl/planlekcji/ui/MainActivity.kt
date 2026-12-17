@@ -148,6 +148,7 @@ class MainActivity : ComponentActivity() {
                     Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
                         Row {
                             NavigationRail(
+                                modifier = Modifier.snowFree(),
                                 windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start),
                             ) {
                                 Spacer(Modifier.weight(1f))
@@ -173,7 +174,8 @@ class MainActivity : ComponentActivity() {
                 } else {
                     Scaffold(
                         bottomBar = {
-                            NavigationBar {
+                            // Pasek zakładek jest „pod dachem”: śnieg za nim nie pada.
+                            NavigationBar(modifier = Modifier.snowFree()) {
                                 Tab.entries.forEach { item ->
                                     NavigationBarItem(
                                         selected = tab == item,
