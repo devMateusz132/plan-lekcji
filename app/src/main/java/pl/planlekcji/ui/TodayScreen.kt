@@ -50,7 +50,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -338,20 +340,82 @@ data class SyncChip(val text: String, val tone: Tone, val lucky: String? = null)
 @Composable
 private fun ScreenHeader(ui: TodayUiState, chip: SyncChip, onOpenAccount: () -> Unit, onOpenSettings: () -> Unit) {
     val week = ui.mode == ViewMode.WEEK
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = if (week) stringResource(R.string.app_title) else TimeFormat.dayName(ui.selectedDate.dayOfWeek),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+    // Dwa piętra, jak w Ocenach i Frekwencji: u góry mała linia z dniem i stanem Librusa
+    // oraz zębatka, niżej duża data i szczęśliwy numerek. Data ma całą szerokość.
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            SyncStatusLine(
+                prefix = if (week) null else TimeFormat.dayName(ui.selectedDate.dayOfWeek),
+                chip = chip,
+                onOpenAccount = onOpenAccount,
+                modifier = Modifier.weight(1f),
             )
+            SettingsIconButton(onOpenSettings)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = if (week) stringResource(R.string.mode_week) else TimeFormat.dayAndMonth(ui.selectedDate),
                 style = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.weight(1f),
+            )
+            chip.lucky?.let { LuckyBadge(it, large = true) }
+        }
+    }
+}
+
+/**
+ * Mała linia stanu, np. „czwartek · Librus 14:58”. Dotknięcie stanu otwiera konto Librus,
+ * a przy błędzie tekst stanu jest czerwony.
+ */
+@Composable
+private fun SyncStatusLine(prefix: String?, chip: SyncChip, onOpenAccount: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val statusColor = if (chip.tone == SyncChip.Tone.ERROR) colors.error else colors.onSurfaceVariant
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier) {
+        if (prefix != null) {
+            Text(
+                "$prefix · ",
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.onSurfaceVariant,
+                maxLines = 1,
             )
         }
-        ChipButton(chip, onOpenAccount)
-        SettingsIconButton(onOpenSettings)
+        Surface(
+            onClick = onOpenAccount,
+            color = Color.Transparent,
+            contentColor = statusColor,
+            shape = MaterialTheme.shapes.small,
+        ) {
+            Text(
+                text = if (chip.tone == SyncChip.Tone.OK) "${chip.text} ✓" else chip.text,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(vertical = 6.dp),
+            )
+        }
+    }
+}
+
+/** Plakietka szczęśliwego numerka, np. „🍀 12”; w nagłówku dnia większa, na wysokości daty. */
+@Composable
+private fun LuckyBadge(lucky: String, large: Boolean = false) {
+    val description = stringResource(R.string.lucky_number_description, lucky)
+    Surface(
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        shape = MaterialTheme.shapes.extraLarge,
+        modifier = Modifier.semantics { contentDescription = description },
+    ) {
+        Text(
+            stringResource(R.string.lucky_number_chip, lucky),
+            style = if (large) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelMedium,
+            modifier = if (large) {
+                Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+            } else {
+                Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+            },
+        )
     }
 }
 
@@ -364,21 +428,7 @@ private fun ChipButton(chip: SyncChip, onOpenAccount: () -> Unit) {
         SyncChip.Tone.ERROR -> colors.errorContainer to colors.onErrorContainer
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        chip.lucky?.let { lucky ->
-            val description = stringResource(R.string.lucky_number_description, lucky)
-            Surface(
-                color = colors.tertiaryContainer,
-                contentColor = colors.onTertiaryContainer,
-                shape = MaterialTheme.shapes.extraLarge,
-                modifier = Modifier.semantics { contentDescription = description },
-            ) {
-                Text(
-                    stringResource(R.string.lucky_number_chip, lucky),
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                )
-            }
-        }
+        chip.lucky?.let { LuckyBadge(it) }
         Surface(onClick = onOpenAccount, color = container, contentColor = content, shape = MaterialTheme.shapes.extraLarge) {
             Text(chip.text, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
         }
