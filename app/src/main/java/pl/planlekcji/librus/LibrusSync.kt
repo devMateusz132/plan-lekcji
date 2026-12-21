@@ -17,6 +17,7 @@ import pl.planlekcji.domain.GradeStats
 import pl.planlekcji.domain.Lesson
 import pl.planlekcji.domain.LuckyNumber
 import pl.planlekcji.domain.ScheduleDiff
+import pl.planlekcji.domain.AttendanceStats
 import pl.planlekcji.domain.SchoolEvents
 import pl.planlekcji.domain.SyncPolicy
 import pl.planlekcji.notify.Notifications
@@ -183,8 +184,12 @@ class LibrusSync(
             when (val result = fetched.attendance) {
                 null -> Unit
                 is AttendanceResult.Loaded -> {
+                    // Pierwsze pobranie po zalogowaniu niczego nie ogłasza, bo wszystko byłoby „nowe”.
+                    val announce = status.status.value.attendanceAtMillis != null && settings.settings.value.attendance
+                    val previous = attendance.all()
                     attendance.replace(result.entries)
                     status.attendanceSucceeded(System.currentTimeMillis())
+                    if (announce) Notifications.showNewAttendance(context, AttendanceStats.added(previous, result.entries))
                 }
                 is AttendanceResult.Failed -> status.attendanceFailed(result.kind)
             }

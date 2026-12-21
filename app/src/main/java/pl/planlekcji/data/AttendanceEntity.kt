@@ -7,6 +7,7 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import pl.planlekcji.domain.AttendanceEntry
 import pl.planlekcji.domain.AttendanceKind
@@ -75,6 +76,8 @@ abstract class AttendanceDao {
 
 class AttendanceRepository(private val dao: AttendanceDao) {
     fun observe(): Flow<List<AttendanceEntry>> = dao.observeAll().map { rows -> rows.map(AttendanceEntity::toDomain) }
+
+    suspend fun all(): List<AttendanceEntry> = observe().first()
 
     suspend fun replace(entries: List<AttendanceEntry>) =
         dao.replaceAll(entries.distinctBy { it.id }.map(AttendanceEntity::from))

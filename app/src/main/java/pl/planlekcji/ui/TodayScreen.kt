@@ -15,6 +15,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -25,6 +26,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -45,19 +47,22 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.ui.platform.LocalContext
 import android.content.res.Configuration
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.launch
 import pl.planlekcji.PlanLekcjiApp
 import pl.planlekcji.R
 import pl.planlekcji.domain.ScheduleState
@@ -67,14 +72,15 @@ import pl.planlekcji.widget.BellAlarm
 import pl.planlekcji.widget.WidgetRefresher
 import java.time.LocalDate
 
-/** Ekran dnia i tygodnia (zakładki „Dziś” i „Tydzień” w dolnym pasku). */
+/** Zakładka „Plan”: widok dnia albo tygodnia, wybierany przełącznikiem pod nagłówkiem. */
 @Composable
 fun TodayRoute(
     mode: ViewMode,
     contentPadding: PaddingValues,
     onOpenAccount: () -> Unit,
     onOpenSettings: () -> Unit,
-    onShowDay: () -> Unit,
+    onMode: (ViewMode) -> Unit,
+    onOpenEvents: () -> Unit,
     viewModel: TodayViewModel = viewModel(factory = TodayViewModel.Factory),
 ) {
     LaunchedEffect(mode) { viewModel.setMode(mode) }
@@ -90,7 +96,7 @@ fun TodayRoute(
         session == null -> SyncChip(stringResource(R.string.chip_sample_plan), SyncChip.Tone.NEUTRAL)
         syncStatus.running -> SyncChip(stringResource(R.string.syncing), SyncChip.Tone.NEUTRAL)
         syncStatus.error != null -> SyncChip(stringResource(R.string.chip_sync_error), SyncChip.Tone.ERROR)
-        else -> SyncChip(syncStatusChipText(syncStatus), SyncChip.Tone.OK)
+        else -> SyncChip(syncStatusText(syncStatus), SyncChip.Tone.OK, time = syncStatus.lastSuccessAtMillis?.let(::formatSyncTime))
     }.copy(lucky = lucky)
 
     // Powiadomienia o zmianach są domyślnie włączone — po zalogowaniu raz prosimy o zgodę.
@@ -116,29 +122,38 @@ fun TodayRoute(
         value = !BellAlarm.canScheduleExact(context) && WidgetRefresher.hasWidgets(context)
     }
 
-    TodayScreen(
-        ui = ui,
+    RefreshBox(
+        running = syncStatus.running,
+        // W zasięgu aplikacji: synchronizacja nie może zginąć razem z ekranem.
+        onRefresh = { app.appScope.launch { app.librusSync.sync(forceExtras = true) } },
         contentPadding = contentPadding,
-        chip = chip,
-        onOpenAccount = onOpenAccount,
-        onOpenSettings = onOpenSettings,
-        showExactAlarmHint = needsExactAlarm,
-        onGrantExactAlarm = {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                context.startActivity(
-                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}")),
-                )
-            }
-        },
-        onSelectDay = viewModel::selectDay,
-        onOpenDay = { date ->
-            viewModel.openDay(date)
-            onShowDay()
-        },
-        onPrevious = viewModel::previous,
-        onNext = viewModel::next,
-        onToday = viewModel::goToToday,
-    )
+    ) {
+        TodayScreen(
+            ui = ui,
+            contentPadding = contentPadding,
+            chip = chip,
+            onOpenAccount = onOpenAccount,
+            onOpenSettings = onOpenSettings,
+            showExactAlarmHint = needsExactAlarm,
+            onGrantExactAlarm = {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    context.startActivity(
+                        Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}")),
+                    )
+                }
+            },
+            onSelectDay = viewModel::selectDay,
+            onOpenDay = { date ->
+                viewModel.openDay(date)
+                onMode(ViewMode.DAY)
+            },
+            onPrevious = viewModel::previous,
+            onNext = viewModel::next,
+            onToday = viewModel::goToToday,
+            onOpenEvents = onOpenEvents,
+            onMode = onMode,
+        )
+    }
 }
 
 @Composable
@@ -155,6 +170,8 @@ fun TodayScreen(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onToday: () -> Unit,
+    onOpenEvents: () -> Unit,
+    onMode: (ViewMode) -> Unit,
 ) {
     val current = (ui.state as? ScheduleState.InLesson)?.lesson
     val upcoming = when (val s = ui.state) {
@@ -166,7 +183,7 @@ fun TodayScreen(
     val direction = LocalLayoutDirection.current
 
     if (week && LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
-        LandscapeWeek(ui, contentPadding, chip, current, onOpenAccount, onOpenSettings, onOpenDay, onPrevious, onNext, onToday)
+        LandscapeWeek(ui, contentPadding, chip, current, onOpenAccount, onOpenSettings, onOpenDay, onPrevious, onNext, onToday, onMode)
         return
     }
 
@@ -185,6 +202,7 @@ fun TodayScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { ScreenHeader(ui, chip, onOpenAccount, onOpenSettings) }
+        item { PlanModeSwitch(ui.mode, onMode, Modifier.fillMaxWidth()) }
         item { UpdateBanner() }
         if (showExactAlarmHint) item { ExactAlarmHint(onGrantExactAlarm) }
 
@@ -206,6 +224,12 @@ fun TodayScreen(
         } else {
             item { DayStrip(ui.weekStart, ui.selectedDate, ui.now.toLocalDate(), ui.lessonsOfSelectedWeek, onSelectDay) }
             item { NowCard(ui.state, ui.now) }
+            // Najbliższy sprawdzian; gdy jest już na karcie „Jutro”, nie powtarzamy go.
+            if (ui.isToday) {
+                ui.nextTest?.takeIf { it !in ui.nextDay?.events.orEmpty() }?.let { test ->
+                    item { NextTestLine(test, ui.now.toLocalDate(), onOpenEvents) }
+                }
+            }
             // Po ostatniej lekcji: co czeka jutro (zmiany, sprawdziany, numerek).
             if (ui.isToday) ui.nextDay?.let { summary -> item { NextDayCard(summary, ui.now.toLocalDate()) { onSelectDay(summary.date) } } }
             if (!ui.isToday) {
@@ -277,6 +301,7 @@ private fun LandscapeWeek(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onToday: () -> Unit,
+    onMode: (ViewMode) -> Unit,
 ) {
     val direction = LocalLayoutDirection.current
     Column(
@@ -292,25 +317,26 @@ private fun LandscapeWeek(
     ) {
         // Niski pasek nagłówka (40 dp) — każdy piksel wysokości idzie na tabelę.
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(40.dp)) {
-            IconButton(onClick = onPrevious) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.previous_week))
+            PlanModeSwitch(ui.mode, onMode, Modifier.width(184.dp).height(36.dp))
+            // Zakres dat skraca się pierwszy, gdy ekran jest wąski.
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                IconButton(onClick = onPrevious) {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.previous_week))
+                }
+                Text(
+                    "${TimeFormat.dayAndMonth(ui.weekStart)} - ${TimeFormat.dayAndMonth(ui.weekStart.plusDays(6))}",
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                IconButton(onClick = onNext) {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.next_week))
+                }
+                if (!ui.isCurrentWeek) {
+                    TextButton(onClick = onToday) { Text(stringResource(R.string.today), maxLines = 1) }
+                }
             }
-            Text(
-                stringResource(if (ui.isCurrentWeek) R.string.this_week else R.string.week),
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Text(
-                "  ${TimeFormat.dayAndMonth(ui.weekStart)} – ${TimeFormat.dayAndMonth(ui.weekStart.plusDays(6))}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            IconButton(onClick = onNext) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.next_week))
-            }
-            if (!ui.isCurrentWeek) {
-                TextButton(onClick = onToday) { Text(stringResource(R.string.back_to_this_week)) }
-            }
-            Spacer(Modifier.weight(1f))
             ChipButton(chip, onOpenAccount)
             SettingsIconButton(onOpenSettings)
         }
@@ -333,90 +359,60 @@ private fun LandscapeWeek(
  * Status synchronizacji jako mały „chip” w nagłówku (dotknięcie otwiera konto Librus),
  * a po jego lewej szczęśliwy numerek ([lucky], np. „12” albo „jutro 12”).
  */
-data class SyncChip(val text: String, val tone: Tone, val lucky: String? = null) {
+data class SyncChip(
+    val text: String,
+    val tone: Tone,
+    val lucky: String? = null,
+    /** Sama godzina synchronizacji, do niskiego paska w poziomie. */
+    val time: String? = null,
+) {
     enum class Tone { OK, NEUTRAL, ERROR }
 }
 
 @Composable
 private fun ScreenHeader(ui: TodayUiState, chip: SyncChip, onOpenAccount: () -> Unit, onOpenSettings: () -> Unit) {
     val week = ui.mode == ViewMode.WEEK
-    // Dwa piętra, jak w Ocenach i Frekwencji: u góry mała linia z dniem i stanem Librusa
-    // oraz zębatka, niżej duża data i szczęśliwy numerek. Data ma całą szerokość.
+    // U góry mała linia synchronizacji i zębatka, niżej duży dzień tygodnia, a pod nim data.
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            SyncStatusLine(
-                prefix = if (week) null else TimeFormat.dayName(ui.selectedDate.dayOfWeek),
-                chip = chip,
-                onOpenAccount = onOpenAccount,
-                modifier = Modifier.weight(1f),
-            )
+            // Dotknięcie stanu synchronizacji otwiera konto Librus.
+            Box(modifier = Modifier.weight(1f)) {
+                Surface(onClick = onOpenAccount, color = Color.Transparent, shape = MaterialTheme.shapes.small) {
+                    SyncLine(chip.text, error = chip.tone == SyncChip.Tone.ERROR, modifier = Modifier.padding(vertical = 6.dp))
+                }
+            }
             SettingsIconButton(onOpenSettings)
         }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = if (week) stringResource(R.string.mode_week) else TimeFormat.dayAndMonth(ui.selectedDate),
-                style = MaterialTheme.typography.headlineMedium,
-                modifier = Modifier.weight(1f),
-            )
-            chip.lucky?.let { LuckyBadge(it, large = true) }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (week) stringResource(R.string.mode_week) else TimeFormat.dayName(ui.selectedDate.dayOfWeek),
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!week) {
+                    Text(
+                        text = listOfNotNull(TimeFormat.dayAndMonth(ui.selectedDate), relativeDay(ui.selectedDate, ui.now.toLocalDate()))
+                            .joinToString(" · "),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+            chip.lucky?.let { LuckyBadge(it) }
         }
     }
 }
 
-/**
- * Mała linia stanu, np. „czwartek · Librus 14:58”. Dotknięcie stanu otwiera konto Librus,
- * a przy błędzie tekst stanu jest czerwony.
- */
+/** „dziś”, „jutro” albo „wczoraj”; null dla dalszych dni. */
 @Composable
-private fun SyncStatusLine(prefix: String?, chip: SyncChip, onOpenAccount: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
-    val statusColor = if (chip.tone == SyncChip.Tone.ERROR) colors.error else colors.onSurfaceVariant
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier) {
-        if (prefix != null) {
-            Text(
-                "$prefix · ",
-                style = MaterialTheme.typography.labelLarge,
-                color = colors.onSurfaceVariant,
-                maxLines = 1,
-            )
-        }
-        Surface(
-            onClick = onOpenAccount,
-            color = Color.Transparent,
-            contentColor = statusColor,
-            shape = MaterialTheme.shapes.small,
-        ) {
-            Text(
-                text = if (chip.tone == SyncChip.Tone.OK) "${chip.text} ✓" else chip.text,
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(vertical = 6.dp),
-            )
-        }
-    }
-}
-
-/** Plakietka szczęśliwego numerka, np. „🍀 12”; w nagłówku dnia większa, na wysokości daty. */
-@Composable
-private fun LuckyBadge(lucky: String, large: Boolean = false) {
-    val description = stringResource(R.string.lucky_number_description, lucky)
-    Surface(
-        color = MaterialTheme.colorScheme.tertiaryContainer,
-        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-        shape = MaterialTheme.shapes.extraLarge,
-        modifier = Modifier.semantics { contentDescription = description },
-    ) {
-        Text(
-            stringResource(R.string.lucky_number_chip, lucky),
-            style = if (large) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelMedium,
-            modifier = if (large) {
-                Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-            } else {
-                Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-            },
-        )
-    }
+private fun relativeDay(date: LocalDate, today: LocalDate): String? = when (date) {
+    today -> stringResource(R.string.today).lowercase()
+    today.plusDays(1) -> stringResource(R.string.tomorrow)
+    today.minusDays(1) -> stringResource(R.string.yesterday)
+    else -> null
 }
 
 @Composable
@@ -428,9 +424,21 @@ private fun ChipButton(chip: SyncChip, onOpenAccount: () -> Unit) {
         SyncChip.Tone.ERROR -> colors.errorContainer to colors.onErrorContainer
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        chip.lucky?.let { LuckyBadge(it) }
-        Surface(onClick = onOpenAccount, color = container, contentColor = content, shape = MaterialTheme.shapes.extraLarge) {
-            Text(chip.text, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+        chip.lucky?.let { LuckyBadge(it, compact = true) }
+        Surface(
+            onClick = onOpenAccount,
+            color = container,
+            contentColor = content,
+            shape = MaterialTheme.shapes.extraLarge,
+            modifier = Modifier.semantics { contentDescription = chip.text },
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                // Niski pasek: ikona synchronizacji i sama godzina.
+                if (chip.time != null) {
+                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.padding(end = 4.dp).size(14.dp))
+                }
+                Text(chip.time ?: chip.text, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+            }
         }
     }
 }

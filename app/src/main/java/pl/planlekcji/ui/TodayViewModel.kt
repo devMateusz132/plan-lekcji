@@ -26,6 +26,7 @@ import pl.planlekcji.domain.LuckyNumber
 import pl.planlekcji.domain.NextDay
 import pl.planlekcji.domain.NextDaySummary
 import pl.planlekcji.domain.SchoolEvent
+import pl.planlekcji.domain.SchoolEvents
 import pl.planlekcji.domain.ScheduleCalculator
 import pl.planlekcji.domain.ScheduleState
 import java.time.Clock
@@ -47,6 +48,8 @@ data class TodayUiState(
     val events: List<SchoolEvent> = emptyList(),
     /** Karta „Jutro” po ostatniej lekcji dzisiaj. */
     val nextDay: NextDaySummary? = null,
+    /** Najbliższy sprawdzian lub kartkówka (linia pod kartą „Teraz”). */
+    val nextTest: SchoolEvent? = null,
 ) {
     val isToday: Boolean get() = selectedDate == now.toLocalDate()
     val weekStart: LocalDate get() = mondayOf(selectedDate)
@@ -108,6 +111,7 @@ class TodayViewModel(
                 state = state,
                 events = schoolEvents,
                 nextDay = NextDay.of(state, all, schoolEvents, lucky),
+                nextTest = SchoolEvents.nextTest(schoolEvents, all, now),
             )
         }.stateIn(
             scope = viewModelScope,

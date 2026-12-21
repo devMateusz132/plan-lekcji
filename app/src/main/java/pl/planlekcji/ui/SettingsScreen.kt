@@ -81,7 +81,8 @@ fun SettingsRoute(contentPadding: PaddingValues, onOpenAccount: () -> Unit, onBa
         app.settings.update(transform)
         val after = app.settings.settings.value
         val turnedOn = (!before.changes && after.changes) || (!before.reminders && after.reminders) || (!before.live && after.live) ||
-            (!before.grades && after.grades) || (!before.events && after.events) || (!before.eventReminders && after.eventReminders)
+            (!before.grades && after.grades) || (!before.events && after.events) || (!before.eventReminders && after.eventReminders) ||
+            (!before.attendance && after.attendance)
         if (turnedOn && !Notifications.canPost(context) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             app.settings.permissionAsked = true
             permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -135,7 +136,7 @@ fun SettingsRoute(contentPadding: PaddingValues, onOpenAccount: () -> Unit, onBa
 
             Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
 
-            val anyOn = settings.changes || settings.reminders || settings.live || settings.grades || settings.events
+            val anyOn = settings.changes || settings.reminders || settings.live || settings.grades || settings.events || settings.attendance
             if (anyOn && !canNotify) {
                 Warning(stringResource(R.string.notifications_blocked), stringResource(R.string.open_settings)) {
                     context.startActivity(
@@ -198,6 +199,12 @@ fun SettingsRoute(contentPadding: PaddingValues, onOpenAccount: () -> Unit, onBa
                 description = stringResource(R.string.setting_event_reminders_description),
                 checked = settings.eventReminders,
                 onChange = { on -> change { it.copy(eventReminders = on) } },
+            )
+            SettingSwitch(
+                title = stringResource(R.string.setting_attendance),
+                description = stringResource(R.string.setting_attendance_description),
+                checked = settings.attendance,
+                onChange = { on -> change { it.copy(attendance = on) } },
             )
 
             Text(stringResource(R.string.settings_sync_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)

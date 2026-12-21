@@ -47,6 +47,19 @@ class SchoolEventsTest {
     }
 
     @Test
+    fun nextTestSkipsFinishedLessonAndOtherEvents() {
+        val lessons = listOf(Lesson(today, 3, LocalTime.of(9, 50), LocalTime.of(10, 35), "Matematyka"))
+        val events = listOf(
+            event("trip", today, category = "wycieczka"),
+            event("later", today.plusDays(2)),
+            event("today", today),
+        )
+        assertEquals("today", SchoolEvents.nextTest(events, lessons, today.atTime(10, 0))?.id)
+        assertEquals("later", SchoolEvents.nextTest(events, lessons, today.atTime(10, 35))?.id)
+        assertNull(SchoolEvents.nextTest(events.take(1), lessons, today.atTime(8, 0)))
+    }
+
+    @Test
     fun nextDaySummary() {
         val tomorrow = today.plusDays(1)
         val lessons = listOf(

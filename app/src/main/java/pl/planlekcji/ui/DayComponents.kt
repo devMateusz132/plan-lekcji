@@ -25,11 +25,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -41,6 +40,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -60,6 +61,7 @@ import java.time.DayOfWeek
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.temporal.ChronoUnit
 
 private val shortDays = listOf("Pn", "Wt", "Śr", "Cz", "Pt", "So", "Nd")
 
@@ -143,11 +145,11 @@ private fun NowCardContent(state: ScheduleState?, now: LocalDateTime) {
                 colors = subjectColor(lesson.subject),
                 label = stringResource(R.string.hero_now, lesson.number),
                 title = lesson.subject,
+                room = lesson.room,
                 countdown = TimeFormat.countdown(Duration.between(now, lesson.endAt)),
                 countdownLabel = stringResource(R.string.hero_to_bell),
                 progress = state.progress(now),
-                footer = listOfNotNull(
-                    lesson.room?.let { stringResource(R.string.room, it) },
+                footer = listOf(
                     stringResource(R.string.hero_until, TimeFormat.time(lesson.end)),
                     state.next?.let { stringResource(R.string.hero_then, it.subject) } ?: stringResource(R.string.hero_last),
                 ).joinToString(" · "),
@@ -161,13 +163,11 @@ private fun NowCardContent(state: ScheduleState?, now: LocalDateTime) {
                 colors = subjectColor(next.subject),
                 label = stringResource(R.string.hero_break, next.number),
                 title = next.subject,
+                room = next.room,
                 countdown = TimeFormat.countdown(Duration.between(now, next.startAt)),
                 countdownLabel = stringResource(R.string.hero_to_lesson),
                 progress = (done.toFloat() / total).coerceIn(0f, 1f),
-                footer = listOfNotNull(
-                    next.room?.let { stringResource(R.string.room, it) },
-                    stringResource(R.string.live_starts, TimeFormat.time(next.start)),
-                ).joinToString(" · "),
+                footer = stringResource(R.string.live_starts, TimeFormat.time(next.start)),
             )
         }
         is ScheduleState.BeforeSchool -> {
@@ -176,13 +176,11 @@ private fun NowCardContent(state: ScheduleState?, now: LocalDateTime) {
                 colors = subjectColor(next.subject),
                 label = stringResource(R.string.before_school_label),
                 title = next.subject,
+                room = next.room,
                 countdown = TimeFormat.countdown(Duration.between(now, next.startAt)),
                 countdownLabel = stringResource(R.string.hero_to_lesson),
                 progress = null,
-                footer = listOfNotNull(
-                    next.room?.let { stringResource(R.string.room, it) },
-                    stringResource(R.string.live_starts, TimeFormat.time(next.start)),
-                ).joinToString(" · "),
+                footer = stringResource(R.string.live_starts, TimeFormat.time(next.start)),
             )
         }
         is ScheduleState.NoMoreToday -> {
@@ -214,6 +212,7 @@ private fun HeroCard(
     colors: SubjectColor,
     label: String,
     title: String,
+    room: String?,
     countdown: String,
     countdownLabel: String,
     progress: Float?,
@@ -235,7 +234,24 @@ private fun HeroCard(
     ) {
         Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
             SwappingText(label, MaterialTheme.typography.labelLarge, accent)
-            SwappingText(title, MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold), onContainer, maxLines = 2)
+            // Sala po prawej, na wysokości przedmiotu: to druga rzecz, której się szuka.
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                SwappingText(
+                    title,
+                    MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                    onContainer,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 2,
+                )
+                if (room != null) {
+                    SwappingText(
+                        stringResource(R.string.room, room),
+                        MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        accent,
+                        modifier = Modifier.padding(start = 12.dp).widthIn(max = 140.dp),
+                    )
+                }
+            }
             Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 4.dp)) {
                 Text(countdown, style = MaterialTheme.typography.displayMedium.merge(tabular), fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.width(8.dp))
@@ -309,7 +325,13 @@ private fun QuietCard(label: String, title: String, footer: String?, accent: Col
     }
 }
 
-/** Oś dnia: godzina po lewej, lekcja w kolorze przedmiotu, przerwy jako cienkie wpisy. */
+/** Od tylu minut przerwa ma podpis w planie; krótsze widać po godzinach. */
+private const val LONG_BREAK_MINUTES = 15L
+
+/**
+ * Plan dnia jako spokojna lista: godzina, pasek w kolorze przedmiotu, nazwa i sala w stałej
+ * kolumnie po prawej. Pełne kolorowe tło ma tylko karta „Teraz”.
+ */
 @Composable
 fun DayTimeline(
     lessons: List<Lesson>,
@@ -319,12 +341,19 @@ fun DayTimeline(
     events: List<SchoolEvent> = emptyList(),
 ) {
     val sorted = lessons.sortedWith(compareBy({ it.start }, { it.number }))
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column {
         sorted.forEachIndexed { index, lesson ->
             val previous = sorted.getOrNull(index - 1)
             if (previous != null) {
                 val gap = Duration.between(previous.end, lesson.start).toMinutes()
-                if (gap > 0) BreakLabel(gap)
+                if (gap >= LONG_BREAK_MINUTES) {
+                    BreakLabel(gap)
+                } else {
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                        modifier = Modifier.padding(start = LESSON_TEXT_START),
+                    )
+                }
             }
             TimelineRow(
                 lesson = lesson,
@@ -361,15 +390,7 @@ fun NextDayCard(summary: NextDaySummary, today: LocalDate, onOpen: () -> Unit) {
                     color = colors.primary,
                     modifier = Modifier.weight(1f),
                 )
-                summary.luckyNumber?.let {
-                    Surface(color = colors.tertiaryContainer, contentColor = colors.onTertiaryContainer, shape = CircleShape) {
-                        Text(
-                            stringResource(R.string.lucky_number_chip, it.toString()),
-                            style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        )
-                    }
-                }
+                summary.luckyNumber?.let { LuckyBadge(it.toString()) }
             }
             Text(
                 stringResource(
@@ -417,113 +438,140 @@ fun NextDayCard(summary: NextDaySummary, today: LocalDate, onOpen: () -> Unit) {
     }
 }
 
+/** Jedna linia pod kartą „Teraz”, np. „Za 2 dni: Sprawdzian · Fizyka”. Dotknięcie otwiera Terminarz. */
+@Composable
+fun NextTestLine(event: SchoolEvent, today: LocalDate, onOpen: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val days = ChronoUnit.DAYS.between(today, event.date).toInt()
+    val whenText = when (days) {
+        0 -> stringResource(R.string.today)
+        1 -> stringResource(R.string.tomorrow).replaceFirstChar { it.uppercase() }
+        else -> stringResource(R.string.next_test_in_days, days)
+    }
+    Surface(
+        onClick = onOpen,
+        color = colors.surfaceContainer,
+        shape = RoundedCornerShape(16.dp),
+        border = if (LocalAmoled.current) BorderStroke(1.dp, colors.outlineVariant) else null,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
+            Text(
+                "$whenText: ",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = if (days <= 1) colors.error else colors.primary,
+            )
+            Text(
+                listOfNotNull(event.categoryLabel, event.subject).joinToString(" · "),
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+/** Początek nazwy przedmiotu w wierszu: godzina (44), odstęp (12), pasek (4), odstęp (12). */
+private val LESSON_TEXT_START = 72.dp
+
 @Composable
 private fun BreakLabel(minutes: Long) {
     Text(
         text = stringResource(R.string.break_minutes, minutes),
         style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.outline,
-        modifier = Modifier.padding(start = 56.dp, top = 2.dp, bottom = 2.dp),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = LESSON_TEXT_START, top = 6.dp, bottom = 6.dp),
     )
 }
 
 @Composable
 private fun TimelineRow(lesson: Lesson, past: Boolean, isCurrent: Boolean, isNext: Boolean, events: List<SchoolEvent>) {
+    val scheme = MaterialTheme.colorScheme
     val colors = subjectColor(lesson.subject, canceled = lesson.isCanceled)
-    val amoled = LocalAmoled.current
-    // Na dzwonku: skończona lekcja płynnie przygasa, a nowa bieżąca dostaje obramowanie.
+    val strong = isCurrent || isNext
+    // Na dzwonku skończona lekcja płynnie przygasa.
     val rowAlpha by animateFloatAsState(if (past && !isCurrent) 0.5f else 1f, tween(500), label = "alpha")
-    val borderColor by animateColorAsState(
-        if (isCurrent) colors.accent else colors.accent.copy(alpha = 0f),
-        tween(500),
-        label = "border",
-    )
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
+            .height(IntrinsicSize.Min)
             .alpha(rowAlpha),
     ) {
         Text(
             text = TimeFormat.time(lesson.start),
             style = MaterialTheme.typography.labelLarge.merge(tabular),
-            color = if (isCurrent) colors.accent else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (isCurrent) colors.accent else scheme.onSurfaceVariant,
             fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
             textAlign = TextAlign.End,
             modifier = Modifier.width(44.dp),
         )
         Spacer(Modifier.width(12.dp))
-        Surface(
-            color = colors.container,
-            contentColor = colors.onContainer,
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.5.dp, borderColor),
-            modifier = Modifier.weight(1f),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(IntrinsicSize.Min)) {
-                // AMOLED: zamiast kolorowego tła — kolorowy pasek przy lewej krawędzi.
-                if (amoled) {
-                    Box(
-                        modifier = Modifier
-                            .width(4.dp)
-                            .fillMaxHeight()
-                            .background(colors.accent),
-                    )
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f).padding(horizontal = 14.dp, vertical = 11.dp),
-                ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = lesson.subject,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = if (isCurrent || isNext) FontWeight.SemiBold else FontWeight.Medium,
-                        textDecoration = if (lesson.isCanceled) TextDecoration.LineThrough else null,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    lesson.room?.let {
-                        Text(stringResource(R.string.room, it), style = MaterialTheme.typography.bodySmall, color = colors.accent)
-                    }
-                    // Wpis z terminarza na tej lekcji, np. „Sprawdzian: Funkcje kwadratowe”.
-                    events.forEach { event ->
-                        Text(
-                            listOf(event.categoryLabel, event.content).filter { it.isNotBlank() }.joinToString(": "),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (event.isTest) MaterialTheme.colorScheme.error else colors.accent,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                Spacer(Modifier.width(8.dp))
-                TrailingBadge(lesson, colors, past, isCurrent, isNext)
-                }
+        Box(
+            modifier = Modifier
+                .padding(vertical = 8.dp)
+                .width(4.dp)
+                .fillMaxHeight()
+                .background(colors.accent, CircleShape),
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f).padding(vertical = 12.dp)) {
+            Text(
+                text = lesson.subject,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = if (strong) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (lesson.isCanceled) scheme.onSurfaceVariant else scheme.onSurface,
+                textDecoration = if (lesson.isCanceled) TextDecoration.LineThrough else null,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            LessonNote(lesson, colors, isCurrent, isNext)
+            // Wpis z terminarza na tej lekcji, np. „Sprawdzian: Funkcje kwadratowe”.
+            events.forEach { event ->
+                Text(
+                    listOf(event.categoryLabel, event.content).filter { it.isNotBlank() }.joinToString(": "),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (event.isTest) scheme.error else colors.accent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
+        }
+        lesson.room?.let { room ->
+            val description = stringResource(R.string.room, room)
+            Text(
+                text = room,
+                style = MaterialTheme.typography.titleMedium.merge(tabular),
+                fontWeight = if (strong) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (lesson.isCanceled) scheme.onSurfaceVariant else scheme.onSurface,
+                textAlign = TextAlign.End,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .padding(start = 12.dp, end = 4.dp)
+                    .widthIn(max = 104.dp)
+                    .semantics { contentDescription = description },
+            )
         }
     }
 }
 
+/** Mały dopisek pod przedmiotem: „odwołana”, „zastępstwo”, „teraz” albo „następna”. */
 @Composable
-private fun TrailingBadge(lesson: Lesson, colors: SubjectColor, past: Boolean, isCurrent: Boolean, isNext: Boolean) {
-    when {
-        lesson.status == LessonStatus.CANCELED -> Text(
-            stringResource(R.string.canceled),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.error,
-        )
-        lesson.status == LessonStatus.SUBSTITUTION -> Pill(stringResource(R.string.substitution), colors)
-        isCurrent -> Pill(stringResource(R.string.now_label).lowercase(), colors)
-        isNext -> Text(stringResource(R.string.next_label), style = MaterialTheme.typography.labelMedium, color = colors.accent)
-        past -> Icon(Icons.Filled.Check, contentDescription = null, tint = colors.accent, modifier = Modifier.size(16.dp))
+private fun LessonNote(lesson: Lesson, colors: SubjectColor, isCurrent: Boolean, isNext: Boolean) {
+    val position = when {
+        isCurrent -> stringResource(R.string.now_label).lowercase()
+        isNext -> stringResource(R.string.next_label)
+        else -> null
     }
-}
-
-@Composable
-private fun Pill(text: String, colors: SubjectColor) {
-    Surface(color = colors.accent.copy(alpha = 0.18f), contentColor = colors.onContainer, shape = CircleShape) {
-        Text(text, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+    val (text, color) = when (lesson.status) {
+        LessonStatus.CANCELED -> stringResource(R.string.canceled) to MaterialTheme.colorScheme.error
+        LessonStatus.SUBSTITUTION ->
+            listOfNotNull(position, stringResource(R.string.substitution)).joinToString(" · ") to MaterialTheme.colorScheme.tertiary
+        LessonStatus.NORMAL -> (position ?: return) to colors.accent
     }
+    Text(text, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = color)
 }

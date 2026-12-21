@@ -32,9 +32,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import pl.planlekcji.ui.theme.isAppInDarkTheme
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import pl.planlekcji.notify.Notifications
@@ -75,19 +75,27 @@ class MainActivity : ComponentActivity() {
             }
             // Zimą nad całą aplikacją pada delikatny śnieg (warstwa nie łapie dotyku).
             PlanLekcjiTheme(theme = theme) { WithSnowfall {
-                // Powiadomienie o ocenach lub terminarzu otwiera od razu zakładkę „Oceny”.
+                // Powiadomienie o ocenach, terminarzu lub frekwencji otwiera od razu swoją zakładkę.
                 val requested = intent?.getStringExtra(Notifications.EXTRA_TAB)
-                val gradesView = if (requested == Notifications.TAB_EVENTS) GradesView.EVENTS else GradesView.GRADES
                 var tab by rememberSaveable {
-                    mutableStateOf(if (requested == Notifications.TAB_GRADES || requested == Notifications.TAB_EVENTS) Tab.GRADES else Tab.TODAY)
+                    mutableStateOf(
+                        when (requested) {
+                            Notifications.TAB_GRADES -> Tab.GRADES
+                            Notifications.TAB_EVENTS -> Tab.EVENTS
+                            Notifications.TAB_ATTENDANCE -> Tab.ATTENDANCE
+                            else -> Tab.TODAY
+                        },
+                    )
                 }
+                // Zakładka „Plan” ma przełącznik: dzień albo tydzień.
+                var planMode by rememberSaveable { mutableStateOf(ViewMode.DAY) }
                 var showAccount by rememberSaveable { mutableStateOf(false) }
-                // Ustawienia otwiera zębatka w nagłówku ekranów (dolny pasek ma tylko 4 zakładki).
+                // Ustawienia otwiera zębatka w nagłówku ekranów (dolny pasek ma tylko zakładki z treścią).
                 var showSettings by rememberSaveable { mutableStateOf(false) }
                 val weekLandscape by app.settings.weekLandscape.collectAsStateWithLifecycle()
 
                 // Tydzień obraca ekran do poziomu; pozostałe ekrany wracają do ustawienia telefonu.
-                val wantLandscape = tab == Tab.WEEK && weekLandscape && !showAccount && !showSettings
+                val wantLandscape = tab == Tab.TODAY && planMode == ViewMode.WEEK && weekLandscape && !showAccount && !showSettings
                 DisposableEffect(wantLandscape) {
                     requestedOrientation = if (wantLandscape) {
                         ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -123,21 +131,26 @@ class MainActivity : ComponentActivity() {
                     }
                     return@WithSnowfall
                 }
-                if (tab != Tab.TODAY) BackHandler { tab = Tab.TODAY }
+                // Wstecz: z innej zakładki do planu, a z tygodnia do dnia.
+                BackHandler(enabled = tab != Tab.TODAY || planMode == ViewMode.WEEK) {
+                    if (tab != Tab.TODAY) tab = Tab.TODAY else planMode = ViewMode.DAY
+                }
                 val openSettings = { showSettings = true }
 
                 val content: @Composable (PaddingValues) -> Unit = { padding ->
-                    // Zmiana zakładki: krótkie przenikanie zamiast twardego przeskoku.
-                    Crossfade(targetState = tab, animationSpec = tween(220), label = "tab") { current ->
+                    // Zmiana zakładki albo widoku planu: krótkie przenikanie zamiast twardego przeskoku.
+                    Crossfade(targetState = tab to planMode, animationSpec = tween(220), label = "tab") { (current, mode) ->
                         when (current) {
-                            Tab.TODAY, Tab.WEEK -> TodayRoute(
-                                mode = if (current == Tab.WEEK) ViewMode.WEEK else ViewMode.DAY,
+                            Tab.TODAY -> TodayRoute(
+                                mode = mode,
                                 contentPadding = padding,
                                 onOpenAccount = { showAccount = true },
                                 onOpenSettings = openSettings,
-                                onShowDay = { tab = Tab.TODAY },
+                                onMode = { planMode = it },
+                                onOpenEvents = { tab = Tab.EVENTS },
                             )
-                            Tab.GRADES -> GradesRoute(contentPadding = padding, onOpenSettings = openSettings, initialView = gradesView)
+                            Tab.EVENTS -> EventsRoute(contentPadding = padding, onOpenSettings = openSettings)
+                            Tab.GRADES -> GradesRoute(contentPadding = padding, onOpenSettings = openSettings)
                             Tab.ATTENDANCE -> AttendanceRoute(contentPadding = padding, onOpenSettings = openSettings)
                         }
                     }
@@ -157,7 +170,7 @@ class MainActivity : ComponentActivity() {
                                         selected = tab == item,
                                         onClick = { tab = item },
                                         icon = { Icon(item.icon, contentDescription = null) },
-                                        label = { Text(stringResource(item.label)) },
+                                        label = { Text(stringResource(item.label), maxLines = 1, softWrap = false) },
                                     )
                                 }
                                 Spacer(Modifier.weight(1f))
@@ -181,7 +194,7 @@ class MainActivity : ComponentActivity() {
                                         selected = tab == item,
                                         onClick = { tab = item },
                                         icon = { Icon(item.icon, contentDescription = null) },
-                                        label = { Text(stringResource(item.label)) },
+                                        label = { Text(stringResource(item.label), maxLines = 1, softWrap = false) },
                                     )
                                 }
                             }
@@ -217,8 +230,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private enum class Tab(val label: Int, val icon: ImageVector) {
-        TODAY(R.string.tab_today, Icons.Filled.Home),
-        WEEK(R.string.tab_week, Icons.Filled.DateRange),
+        // Nazwa TODAY zostaje: zapisany stan ekranu z poprzedniej wersji odczytuje ją po aktualizacji.
+        TODAY(R.string.tab_plan, Icons.Filled.DateRange),
+        EVENTS(R.string.tab_events, Icons.AutoMirrored.Filled.List),
         GRADES(R.string.tab_grades, Icons.Filled.Star),
         ATTENDANCE(R.string.tab_attendance, Icons.Filled.CheckCircle),
     }

@@ -122,6 +122,31 @@ object AttendanceStats {
         )
     }
 
+    /**
+     * Zapas nieobecności do progu 75%, liczony z lekcji, które już się odbyły. Liczba dodatnia: tyle
+     * kolejnych lekcji można opuścić. Zero: następna nieobecność zejdzie poniżej progu. Ujemna:
+     * na tylu kolejnych lekcjach trzeba być, żeby wrócić do progu.
+     */
+    fun allowance(counts: AttendanceCounts): Int {
+        val threshold = CLASSIFICATION_THRESHOLD.toInt()
+        val margin = (counts.total - counts.absences) * 100 - threshold * counts.total
+        if (margin >= 0) return margin / threshold
+        val perLesson = 100 - threshold
+        return -((-margin + perLesson - 1) / perLesson)
+    }
+
+    /**
+     * Nowe nieobecności i spóźnienia względem poprzedniego pobrania, także wtedy, gdy nauczyciel
+     * zmienił wpis „obecny”. Usprawiedliwienie znanej nieobecności nie jest nowym wpisem.
+     */
+    fun added(previous: List<AttendanceEntry>, current: List<AttendanceEntry>): List<AttendanceEntry> {
+        val known = previous.associate { it.id to it.kind }
+        return current
+            .filter { it.kind == AttendanceKind.ABSENT || it.kind == AttendanceKind.LATE }
+            .filter { entry -> known[entry.id].let { it == null || it == AttendanceKind.PRESENT } }
+            .sortedWith(compareByDescending<AttendanceEntry> { it.date }.thenBy { it.lessonNo })
+    }
+
     /** Domyślny okres: bieżący semestr (drugi, gdy są już z niego wpisy). */
     fun defaultPeriod(entries: List<AttendanceEntry>): AttendancePeriod =
         if (entries.any { it.semester == 2 }) AttendancePeriod.SEMESTER_2 else AttendancePeriod.SEMESTER_1

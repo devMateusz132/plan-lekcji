@@ -1,13 +1,7 @@
 package pl.planlekcji.ui
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -21,32 +15,24 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -81,7 +67,6 @@ import pl.planlekcji.domain.TimeFormat
 import pl.planlekcji.librus.LibrusErrorKind
 import pl.planlekcji.ui.theme.LocalAmoled
 import pl.planlekcji.ui.theme.LocalDarkTheme
-import pl.planlekcji.ui.theme.subjectColor
 import java.time.Instant
 import java.time.ZoneId
 
@@ -106,7 +91,6 @@ fun AttendanceRoute(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AttendanceScreen(
     ui: AttendanceUiState,
@@ -121,23 +105,7 @@ fun AttendanceScreen(
     val summary = ui.summary
     var expanded by remember { mutableStateOf<String?>(null) }
 
-    val pullState = rememberPullToRefreshState()
-    PullToRefreshBox(
-        isRefreshing = ui.status.running,
-        onRefresh = onRefresh,
-        modifier = Modifier.fillMaxSize(),
-        state = pullState,
-        // Kółko odświeżania wysuwa się spod paska stanu, a nie zza niego na nagłówek.
-        indicator = {
-            PullToRefreshDefaults.Indicator(
-                state = pullState,
-                isRefreshing = ui.status.running,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = contentPadding.calculateTopPadding()),
-            )
-        },
-    ) {
+    RefreshBox(ui.status.running, onRefresh, contentPadding) {
         LazyColumn(
             modifier = Modifier.fillMaxSize().snowScroll(),
             contentPadding = PaddingValues(
@@ -148,7 +116,7 @@ fun AttendanceScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item { Header(ui, onRefresh, onOpenSettings) }
+            item { TabHeader(stringResource(R.string.tab_attendance), ui.status.attendanceAtMillis, onOpenSettings) }
             item { PeriodPicker(ui.period, ui.hasSecondSemester, onPeriod) }
             ui.status.attendanceError?.let { error -> item { ErrorCard(error, hasData = !ui.entries.isNullOrEmpty()) } }
 
@@ -165,19 +133,20 @@ fun AttendanceScreen(
                 }
                 else -> {
                     item { SummaryCard(summary.total) }
-                    item { CountTiles(summary.total) }
                     val atRisk = summary.subjects.filter {
                         (it.counts.percent ?: 100.0) < AttendanceStats.CLASSIFICATION_THRESHOLD
                     }
                     if (atRisk.isNotEmpty()) item { RiskCard(atRisk) }
                     item { ViewSwitch(ui.view, onView) }
                     when (ui.view) {
-                        AttendanceView.SUBJECTS -> items(summary.subjects, key = { "s-" + it.subject }) { subject ->
-                            SubjectCard(
-                                subject = subject,
-                                expanded = expanded == subject.subject,
-                                onToggle = { expanded = if (expanded == subject.subject) null else subject.subject },
-                            )
+                        AttendanceView.SUBJECTS -> item {
+                            SubjectListCard(summary.subjects, name = { it.subject }) { subject ->
+                                SubjectRow(
+                                    subject = subject,
+                                    expanded = expanded == subject.subject,
+                                    onToggle = { expanded = if (expanded == subject.subject) null else subject.subject },
+                                )
+                            }
                         }
                         AttendanceView.DAYS -> {
                             item {
@@ -213,29 +182,6 @@ fun AttendanceScreen(
 
 // ---------- nagłówek i przełączniki ----------
 
-@Composable
-private fun Header(ui: AttendanceUiState, onRefresh: () -> Unit, onOpenSettings: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = ui.status.attendanceAtMillis?.let { stringResource(R.string.attendance_updated, clock(it)) }
-                    ?: stringResource(R.string.app_title),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(stringResource(R.string.tab_attendance), style = MaterialTheme.typography.headlineMedium)
-        }
-        if (ui.status.running) {
-            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.padding(12.dp).size(24.dp))
-        } else {
-            IconButton(onClick = onRefresh) {
-                Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.attendance_refresh))
-            }
-        }
-        SettingsIconButton(onOpenSettings)
-    }
-}
-
 /** „7:12” dla dzisiejszej godziny, „24.11 7:12” dla starszych. */
 internal fun clock(millis: Long): String {
     val time = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault())
@@ -244,7 +190,6 @@ internal fun clock(millis: Long): String {
     else "${TimeFormat.shortDayAndDate(time.toLocalDate())} $hour"
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PeriodPicker(selected: AttendancePeriod, hasSecondSemester: Boolean, onPeriod: (AttendancePeriod) -> Unit) {
     val options = buildList {
@@ -252,13 +197,9 @@ private fun PeriodPicker(selected: AttendancePeriod, hasSecondSemester: Boolean,
         if (hasSecondSemester || selected == AttendancePeriod.SEMESTER_2) add(AttendancePeriod.SEMESTER_2 to R.string.attendance_semester_2)
         add(AttendancePeriod.YEAR to R.string.attendance_year)
     }
-    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-        options.forEachIndexed { index, (period, label) ->
-            SegmentedButton(
-                selected = selected == period,
-                onClick = { onPeriod(period) },
-                shape = SegmentedButtonDefaults.itemShape(index, options.size),
-            ) { Text(stringResource(label), maxLines = 1) }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { (period, label) ->
+            FilterChip(selected = selected == period, onClick = { onPeriod(period) }, label = { Text(stringResource(label)) })
         }
     }
 }
@@ -320,10 +261,33 @@ private fun SummaryCard(total: AttendanceCounts) {
                         color = kindColor(AttendanceKind.PRESENT),
                     )
                 }
+                val rest = otherCounts(total)
+                if (rest.isNotEmpty()) {
+                    Text(
+                        rest,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
 }
+
+/** „12 uspr. · 4 spóźnienia · 1 zwolnienie”, bez zer. */
+@Composable
+private fun otherCounts(total: AttendanceCounts): String = listOfNotNull(
+    total.excused.takeIf { it > 0 }?.let { stringResource(R.string.attendance_excused_short, it) },
+    total.late.takeIf { it > 0 }?.let {
+        stringResource(TimeFormat.polishPlural(it, R.string.attendance_late_one, R.string.attendance_late_few, R.string.attendance_late_many), it)
+    },
+    total.released.takeIf { it > 0 }?.let {
+        stringResource(
+            TimeFormat.polishPlural(it, R.string.attendance_released_one, R.string.attendance_released_few, R.string.attendance_released_many),
+            it,
+        )
+    },
+).joinToString(" · ")
 
 @Composable
 private fun PercentRing(percent: Double, color: Color, modifier: Modifier = Modifier) {
@@ -338,49 +302,6 @@ private fun PercentRing(percent: Double, color: Color, modifier: Modifier = Modi
             drawArc(color, -90f, 360f * progress, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
         }
         Text(TimeFormat.percent(percent), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
-private fun CountTiles(total: AttendanceCounts) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // Długie nazwy („Nieusprawiedliwione”) — po dwie w rzędzie, reszta po trzy.
-            CountTile(total.absent, R.string.attendance_kind_absent, kindColor(AttendanceKind.ABSENT), Modifier.weight(1f), highlight = total.absent > 0)
-            CountTile(total.excused, R.string.attendance_kind_excused, kindColor(AttendanceKind.EXCUSED), Modifier.weight(1f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CountTile(total.late, R.string.attendance_kind_late, kindColor(AttendanceKind.LATE), Modifier.weight(1f))
-            CountTile(total.released, R.string.attendance_kind_released, kindColor(AttendanceKind.RELEASED), Modifier.weight(1f))
-            CountTile(total.present, R.string.attendance_kind_present, kindColor(AttendanceKind.PRESENT), Modifier.weight(1f))
-        }
-    }
-}
-
-@Composable
-private fun CountTile(count: Int, label: Int, color: Color, modifier: Modifier, highlight: Boolean = false) {
-    val amoled = LocalAmoled.current
-    Surface(
-        color = if (highlight && !amoled) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainer,
-        shape = MaterialTheme.shapes.large,
-        border = if (amoled) BorderStroke(1.dp, if (highlight) color else MaterialTheme.colorScheme.outlineVariant) else null,
-        modifier = modifier,
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-            Text(
-                count.toString(),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = if (count == 0) MaterialTheme.colorScheme.onSurfaceVariant else color,
-            )
-            Text(
-                stringResource(label),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
     }
 }
 
@@ -410,29 +331,17 @@ private fun RiskCard(subjects: List<SubjectAttendance>) {
 // ---------- przedmioty ----------
 
 @Composable
-private fun SubjectCard(subject: SubjectAttendance, expanded: Boolean, onToggle: () -> Unit) {
+private fun SubjectRow(subject: SubjectAttendance, expanded: Boolean, onToggle: () -> Unit) {
     val counts = subject.counts
     val percent = counts.percent ?: 100.0
-    AppCard(onClick = onToggle, modifier = Modifier.animateContentSize()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(10.dp).clip(CircleShape).background(subjectColor(subject.subject).accent))
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    subject.subject,
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    TimeFormat.percent(percent),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = percentColor(percent),
-                )
-            }
-            StackedBar(counts)
+    SubjectListRow(
+        subject = subject.subject,
+        value = TimeFormat.percent(percent),
+        valueColor = percentColor(percent),
+        expanded = expanded,
+        onToggle = onToggle,
+        summary = { AllowanceText(AttendanceStats.allowance(counts)) },
+        details = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     stringResource(R.string.attendance_missed_of, counts.absences, counts.total),
@@ -445,46 +354,46 @@ private fun SubjectCard(subject: SubjectAttendance, expanded: Boolean, onToggle:
                 KindBadgeCount(AttendanceKind.LATE, counts.late)
                 KindBadgeCount(AttendanceKind.RELEASED, counts.released)
             }
-            AnimatedVisibility(
-                visible = expanded,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-                    if (subject.notable.isEmpty()) {
-                        Text(
-                            stringResource(R.string.attendance_subject_clean),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    subject.notable.forEach { entry ->
-                        EntryRow(entry, title = "${TimeFormat.shortDayAndDate(entry.date)} · ${stringResource(R.string.attendance_lesson_no, entry.lessonNo)}")
-                    }
-                }
+            if (subject.notable.isEmpty()) {
+                Text(
+                    stringResource(R.string.attendance_subject_clean),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-        }
-    }
+            subject.notable.forEach { entry ->
+                EntryRow(entry, title = "${TimeFormat.shortDayAndDate(entry.date)} · ${stringResource(R.string.attendance_lesson_no, entry.lessonNo)}")
+            }
+        },
+    )
 }
 
-/** Pasek z udziałem obecności, spóźnień, zwolnień i nieobecności w lekcjach przedmiotu. */
+/** Zapas do 75%: „Możesz opuścić jeszcze 4 lekcje” albo ile kolejnych lekcji trzeba odbyć. */
 @Composable
-private fun StackedBar(counts: AttendanceCounts) {
-    val parts = listOf(
-        AttendanceKind.PRESENT to counts.present,
-        AttendanceKind.LATE to counts.late,
-        AttendanceKind.RELEASED to counts.released,
-        AttendanceKind.EXCUSED to counts.excused,
-        AttendanceKind.ABSENT to counts.absent,
-    ).filter { it.second > 0 }
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
-    ) {
-        parts.forEach { (kind, count) ->
-            Box(Modifier.weight(count.toFloat()).fillMaxSize().background(kindColor(kind)))
-        }
+private fun AllowanceText(allowance: Int) {
+    val text = when {
+        allowance > 0 -> stringResource(
+            TimeFormat.polishPlural(
+                allowance,
+                R.string.attendance_can_miss_one,
+                R.string.attendance_can_miss_few,
+                R.string.attendance_can_miss_many,
+            ),
+            allowance,
+        )
+        allowance == 0 -> stringResource(R.string.attendance_can_miss_none)
+        allowance == -1 -> stringResource(R.string.attendance_must_attend_one)
+        else -> stringResource(R.string.attendance_must_attend, -allowance)
     }
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = when {
+            allowance > 0 -> MaterialTheme.colorScheme.onSurfaceVariant
+            allowance == 0 -> kindColor(AttendanceKind.LATE)
+            else -> kindColor(AttendanceKind.ABSENT)
+        },
+    )
 }
 
 @Composable

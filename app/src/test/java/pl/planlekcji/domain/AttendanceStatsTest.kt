@@ -44,6 +44,28 @@ class AttendanceStatsTest {
     }
 
     @Test
+    fun `allowance counts lessons to the 75 percent threshold`() {
+        assertEquals(13, AttendanceStats.allowance(AttendanceCounts(present = 40)))
+        assertEquals(0, AttendanceStats.allowance(AttendanceCounts(present = 30, excused = 10)))
+        assertEquals(-4, AttendanceStats.allowance(AttendanceCounts(present = 29, absent = 11)))
+        assertEquals(0, AttendanceStats.allowance(AttendanceCounts()))
+    }
+
+    @Test
+    fun `added reports only new absences and lates`() {
+        val present = entry(2, 1, "Matematyka", AttendanceKind.PRESENT)
+        val absent = entry(2, 2, "Fizyka", AttendanceKind.ABSENT)
+        val current = listOf(
+            present.copy(kind = AttendanceKind.LATE), // nauczyciel zmienił „obecny” na spóźnienie
+            absent.copy(kind = AttendanceKind.EXCUSED), // usprawiedliwienie to nie nowy wpis
+            entry(3, 1, "Historia", AttendanceKind.ABSENT),
+            entry(3, 2, "Historia", AttendanceKind.PRESENT),
+        )
+        assertEquals(listOf("Historia", "Matematyka"), AttendanceStats.added(listOf(present, absent), current).map { it.subject })
+        assertEquals(emptyList<AttendanceEntry>(), AttendanceStats.added(current, current))
+    }
+
+    @Test
     fun `period filters semesters`() {
         val entries = listOf(
             entry(2, 1, "Matematyka", AttendanceKind.ABSENT, semester = 1),

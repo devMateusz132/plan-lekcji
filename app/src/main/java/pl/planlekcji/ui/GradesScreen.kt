@@ -1,18 +1,10 @@
 package pl.planlekcji.ui
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,36 +13,19 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -70,22 +45,18 @@ import pl.planlekcji.R
 import pl.planlekcji.domain.Grade
 import pl.planlekcji.domain.GradeKind
 import pl.planlekcji.domain.GradeStats
-import pl.planlekcji.domain.SchoolEvent
 import pl.planlekcji.domain.SubjectGrades
 import pl.planlekcji.domain.TimeFormat
 import pl.planlekcji.librus.LibrusErrorKind
 import pl.planlekcji.ui.theme.LocalDarkTheme
-import pl.planlekcji.ui.theme.subjectColor
-import java.time.LocalDate
 import java.util.Locale
 
-/** Zakładka „Oceny”: oceny z przedmiotów i terminarz (sprawdziany, kartkówki). */
+/** Zakładka „Oceny”. */
 @Composable
 fun GradesRoute(
     contentPadding: PaddingValues,
     onOpenSettings: () -> Unit,
-    initialView: GradesView = GradesView.GRADES,
-    viewModel: GradesViewModel = viewModel(factory = GradesViewModel.factory(initialView)),
+    viewModel: GradesViewModel = viewModel(factory = GradesViewModel.Factory),
 ) {
     val ui by viewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.refreshIfStale() }
@@ -95,11 +66,9 @@ fun GradesRoute(
         onOpenSettings = onOpenSettings,
         onRefresh = viewModel::refresh,
         onSemester = viewModel::setSemester,
-        onView = viewModel::setView,
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GradesScreen(
     ui: GradesUiState,
@@ -107,28 +76,11 @@ fun GradesScreen(
     onOpenSettings: () -> Unit,
     onRefresh: () -> Unit,
     onSemester: (Int?) -> Unit,
-    onView: (GradesView) -> Unit,
 ) {
     val direction = LocalLayoutDirection.current
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
 
-    val pullState = rememberPullToRefreshState()
-    PullToRefreshBox(
-        isRefreshing = ui.status.running,
-        onRefresh = onRefresh,
-        modifier = Modifier.fillMaxSize(),
-        state = pullState,
-        // Kółko odświeżania wysuwa się spod paska stanu, a nie zza niego na nagłówek.
-        indicator = {
-            PullToRefreshDefaults.Indicator(
-                state = pullState,
-                isRefreshing = ui.status.running,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = contentPadding.calculateTopPadding()),
-            )
-        },
-    ) {
+    RefreshBox(ui.status.running, onRefresh, contentPadding) {
         LazyColumn(
             modifier = Modifier.fillMaxSize().snowScroll(),
             contentPadding = PaddingValues(
@@ -139,38 +91,25 @@ fun GradesScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item { Header(ui, onRefresh, onOpenSettings) }
-            item { ViewSwitch(ui.view, onView) }
-
-            when (ui.view) {
-                GradesView.GRADES -> {
-                    item { SemesterPicker(ui.semester, ui.hasSecondSemester, onSemester) }
-                    ui.status.gradesError?.let { error -> item { GradesErrorCard(error, hasData = !ui.grades.isNullOrEmpty()) } }
-                    when {
-                        ui.grades == null -> Unit
-                        ui.grades.isEmpty() -> item {
-                            EmptyState(stringResource(if (ui.status.running) R.string.grades_loading else R.string.grades_empty))
-                        }
-                        ui.subjects.isEmpty() -> item { EmptyState(stringResource(R.string.grades_empty_period)) }
-                        else -> {
-                            item { OverallCard(ui.overall, ui.subjects.count { it.average != null }) }
-                            if (ui.recent.isNotEmpty()) item { RecentCard(ui.recent, ui.grades) }
-                            items(ui.subjects, key = { "g-" + it.subject }) { subject ->
-                                SubjectGradesCard(
-                                    subject = subject,
-                                    expanded = expanded == subject.subject,
-                                    onToggle = { expanded = if (expanded == subject.subject) null else subject.subject },
-                                )
-                            }
-                        }
-                    }
+            item { TabHeader(stringResource(R.string.tab_grades), ui.status.gradesAtMillis, onOpenSettings) }
+            item { SemesterPicker(ui.semester, ui.hasSecondSemester, onSemester) }
+            ui.status.gradesError?.let { error -> item { GradesErrorCard(error, hasData = !ui.grades.isNullOrEmpty()) } }
+            when {
+                ui.grades == null -> Unit
+                ui.grades.isEmpty() -> item {
+                    EmptyState(stringResource(if (ui.status.running) R.string.grades_loading else R.string.grades_empty))
                 }
-                GradesView.EVENTS -> {
-                    if (ui.events.isEmpty()) {
-                        item { EmptyState(stringResource(R.string.events_empty)) }
-                    } else {
-                        ui.events.groupBy { it.date }.forEach { (date, events) ->
-                            item(key = "e-$date") { EventDayCard(date, events) }
+                ui.subjects.isEmpty() -> item { EmptyState(stringResource(R.string.grades_empty_period)) }
+                else -> {
+                    item { OverallCard(ui.overall, ui.subjects.count { it.average != null }) }
+                    if (ui.recent.isNotEmpty()) item { RecentCard(ui.recent, ui.grades) }
+                    item {
+                        SubjectListCard(ui.subjects, name = { it.subject }) { subject ->
+                            SubjectGradesRow(
+                                subject = subject,
+                                expanded = expanded == subject.subject,
+                                onToggle = { expanded = if (expanded == subject.subject) null else subject.subject },
+                            )
                         }
                     }
                 }
@@ -179,45 +118,7 @@ fun GradesScreen(
     }
 }
 
-// ---------- nagłówek i przełączniki ----------
-
-@Composable
-private fun Header(ui: GradesUiState, onRefresh: () -> Unit, onOpenSettings: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = ui.status.gradesAtMillis?.let { stringResource(R.string.attendance_updated, clock(it)) }
-                    ?: stringResource(R.string.app_title),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(stringResource(R.string.tab_grades), style = MaterialTheme.typography.headlineMedium)
-        }
-        if (ui.status.running) {
-            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.padding(12.dp).size(24.dp))
-        } else {
-            IconButton(onClick = onRefresh) {
-                Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.grades_refresh))
-            }
-        }
-        SettingsIconButton(onOpenSettings)
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ViewSwitch(view: GradesView, onView: (GradesView) -> Unit) {
-    val options = listOf(GradesView.GRADES to R.string.grades_view_grades, GradesView.EVENTS to R.string.grades_view_events)
-    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-        options.forEachIndexed { index, (value, label) ->
-            SegmentedButton(
-                selected = view == value,
-                onClick = { onView(value) },
-                shape = SegmentedButtonDefaults.itemShape(index, options.size),
-            ) { Text(stringResource(label), maxLines = 1) }
-        }
-    }
-}
+// ---------- wybór okresu ----------
 
 @Composable
 private fun SemesterPicker(selected: Int?, hasSecondSemester: Boolean, onSemester: (Int?) -> Unit) {
@@ -284,30 +185,17 @@ private fun RecentCard(recent: List<Grade>, all: List<Grade>) {
 
 // ---------- przedmioty ----------
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SubjectGradesCard(subject: SubjectGrades, expanded: Boolean, onToggle: () -> Unit) {
-    AppCard(onClick = onToggle, modifier = Modifier.animateContentSize()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(10.dp).clip(CircleShape).background(subjectColor(subject.subject).accent))
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    subject.subject,
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    subject.average?.let(::formatAverage) ?: "-",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = subject.average?.let { gradeColor(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+private fun SubjectGradesRow(subject: SubjectGrades, expanded: Boolean, onToggle: () -> Unit) {
+    val groups = GradeStats.groups(subject.grades)
+    SubjectListRow(
+        subject = subject.subject,
+        value = subject.average?.let(::formatAverage) ?: "-",
+        valueColor = subject.average?.let { gradeColor(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant,
+        expanded = expanded,
+        onToggle = onToggle,
+        summary = {
             // Oceny w jednym przewijanym wierszu, od najnowszej; poprawa razem z poprawioną oceną w nawiasie.
-            val groups = GradeStats.groups(subject.grades)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                 groups.forEach { GradeGroupBadge(it) }
             }
@@ -319,13 +207,9 @@ private fun SubjectGradesCard(subject: SubjectGrades, expanded: Boolean, onToggl
                     color = grade.numeric?.let { gradeColor(it) } ?: MaterialTheme.colorScheme.onSurface,
                 )
             }
-            AnimatedVisibility(visible = expanded, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
-                    groups.forEach { group -> GradeRow(group.last(), improved = group.dropLast(1)) }
-                }
-            }
-        }
-    }
+        },
+        details = { groups.forEach { group -> GradeRow(group.last(), improved = group.dropLast(1)) } },
+    )
 }
 
 @Composable
@@ -405,53 +289,6 @@ private fun GradeGroupBadge(group: List<Grade>) {
         Text("[", style = MaterialTheme.typography.titleMedium, color = bracket)
         group.forEach { GradeBadge(it) }
         Text("]", style = MaterialTheme.typography.titleMedium, color = bracket)
-    }
-}
-
-// ---------- terminarz ----------
-
-@Composable
-private fun EventDayCard(date: LocalDate, events: List<SchoolEvent>) {
-    val today = LocalDate.now()
-    val title = when (date) {
-        today -> stringResource(R.string.today)
-        today.plusDays(1) -> stringResource(R.string.tomorrow).replaceFirstChar { it.uppercase() }
-        else -> TimeFormat.dayName(date.dayOfWeek)
-    }
-    AppCard {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("$title, ${TimeFormat.dayAndMonth(date)}", style = MaterialTheme.typography.titleSmall)
-            events.forEach { EventRow(it) }
-        }
-    }
-}
-
-@Composable
-private fun EventRow(event: SchoolEvent) {
-    val accent = if (event.isTest) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-    Row(verticalAlignment = Alignment.Top) {
-        Surface(color = accent.copy(alpha = 0.14f), contentColor = accent, shape = RoundedCornerShape(8.dp)) {
-            Text(
-                event.categoryLabel,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp).widthIn(max = 120.dp),
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                listOfNotNull(event.subject, event.lessonNo?.let { stringResource(R.string.lesson_no, it) }).joinToString(" · ")
-                    .ifBlank { event.categoryLabel },
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-            )
-            if (event.content.isNotBlank()) {
-                Text(event.content, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
     }
 }
 

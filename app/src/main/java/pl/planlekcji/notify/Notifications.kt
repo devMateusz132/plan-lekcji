@@ -17,6 +17,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import pl.planlekcji.R
+import pl.planlekcji.domain.AttendanceEntry
+import pl.planlekcji.domain.AttendanceKind
 import pl.planlekcji.domain.ChangeText
 import pl.planlekcji.domain.Grade
 import pl.planlekcji.domain.GradeStats
@@ -36,6 +38,7 @@ object Notifications {
     const val CHANNEL_LIVE = "live"
     const val CHANNEL_GRADES = "grades"
     const val CHANNEL_EVENTS = "events"
+    const val CHANNEL_ATTENDANCE = "attendance"
 
     private const val ID_CHANGES = 1
     private const val ID_REMINDER = 2
@@ -43,6 +46,7 @@ object Notifications {
     private const val ID_GRADES = 4
     private const val ID_EVENTS = 5
     private const val ID_EVENT_REMINDER = 6
+    private const val ID_ATTENDANCE = 7
 
     /** Na ile przed pierwszą lekcją pokazać powiadomienie „na żywo”. */
     const val LIVE_BEFORE_SCHOOL_MINUTES = 30L
@@ -65,6 +69,8 @@ object Notifications {
                     .apply { description = context.getString(R.string.channel_grades_description) },
                 NotificationChannel(CHANNEL_EVENTS, context.getString(R.string.channel_events), NotificationManager.IMPORTANCE_DEFAULT)
                     .apply { description = context.getString(R.string.channel_events_description) },
+                NotificationChannel(CHANNEL_ATTENDANCE, context.getString(R.string.channel_attendance), NotificationManager.IMPORTANCE_DEFAULT)
+                    .apply { description = context.getString(R.string.channel_attendance_description) },
             ),
         )
     }
@@ -108,6 +114,22 @@ object Notifications {
             context.getString(R.string.notify_new_events, events.size)
         }
         post(context, ID_EVENTS, listNotification(context, CHANNEL_EVENTS, title, lines.first(), lines, TAB_EVENTS))
+    }
+
+    /** Nowe nieobecności i spóźnienia. Dotknięcie otwiera zakładkę „Frekwencja”. */
+    fun showNewAttendance(context: Context, entries: List<AttendanceEntry>) {
+        if (entries.isEmpty() || !canPost(context)) return
+        fun label(entry: AttendanceEntry) = context.getString(
+            if (entry.kind == AttendanceKind.LATE) R.string.notify_new_late else R.string.notify_new_absence,
+            entry.subject,
+        )
+        fun place(entry: AttendanceEntry) =
+            TimeFormat.shortDayAndDate(entry.date) + " · " + context.getString(R.string.lesson_no, entry.lessonNo)
+        val lines = entries.map { "${label(it)} · ${place(it)}" }
+        val single = entries.singleOrNull()
+        val title = single?.let(::label) ?: context.getString(R.string.notify_new_attendance, entries.size)
+        val text = single?.let(::place) ?: lines.first()
+        post(context, ID_ATTENDANCE, listNotification(context, CHANNEL_ATTENDANCE, title, text, lines, TAB_ATTENDANCE))
     }
 
     /** Wieczorem dzień przed: „Jutro: sprawdzian z matematyki”. */
@@ -155,6 +177,7 @@ object Notifications {
     const val EXTRA_TAB = "tab"
     const val TAB_GRADES = "GRADES"
     const val TAB_EVENTS = "EVENTS"
+    const val TAB_ATTENDANCE = "ATTENDANCE"
 
     fun canPost(context: Context): Boolean {
         val permitted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||

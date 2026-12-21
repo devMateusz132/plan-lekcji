@@ -39,6 +39,21 @@ object SchoolEvents {
     fun upcoming(events: List<SchoolEvent>, today: LocalDate): List<SchoolEvent> =
         events.filter { !it.date.isBefore(today) }.sortedWith(compareBy({ it.date }, { it.lessonNo ?: 99 }, { it.subject }))
 
+    /**
+     * Najbliższy sprawdzian lub kartkówka. Dzisiejszy znika, gdy jego lekcja się skończy
+     * (a bez pasującej lekcji: po ostatniej lekcji dnia).
+     */
+    fun nextTest(events: List<SchoolEvent>, lessons: List<Lesson>, now: LocalDateTime): SchoolEvent? {
+        val today = now.toLocalDate()
+        val todayLessons = lessons.filter { it.date == today }
+        return upcoming(events, today).firstOrNull { event ->
+            if (!event.isTest) return@firstOrNull false
+            if (event.date != today) return@firstOrNull true
+            val relevant = todayLessons.filter(event::matches).ifEmpty { todayLessons }
+            relevant.isEmpty() || relevant.any { it.endAt.isAfter(now) }
+        }
+    }
+
     /** Godzina przypomnienia dzień przed sprawdzianem. */
     val REMINDER_TIME: LocalTime = LocalTime.of(18, 0)
 
