@@ -9,6 +9,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import java.text.Normalizer
 import java.time.DayOfWeek
+import java.time.LocalDate
 
 /** Jeden wpis rozpiski: dzień, numer lekcji, przedmiot i sala (null oznacza lekcję bez sali). */
 data class PresetLesson(
@@ -22,7 +23,7 @@ data class PresetLesson(
     val name: String?,
 )
 
-/** Rozpiska sal jednej klasy, plik presets/<klasa>.json w repozytorium aplikacji. */
+/** Rozpiska sal jednej klasy, plik presets/<klasa>/<rok>.json albo presets/<klasa>.json w repozytorium aplikacji. */
 data class RoomPreset(val className: String, val updated: String, val lessons: List<PresetLesson>)
 
 class PresetFormatException(message: String) : Exception(message)
@@ -50,6 +51,15 @@ object RoomPresets {
 
     /** Porównanie nazw klas: bez spacji i bez wielkości liter („4 Tc” to to samo co „4tc”). */
     fun classKey(name: String): String = name.filterNot(Char::isWhitespace).lowercase()
+
+    /**
+     * Pliki rozpiski w kolejności szukania (bez „.json”): najpierw na dany rok, potem bez roku.
+     * Rok zmienia się tydzień wcześniej, w przerwie świątecznej, bo aplikacja pokazuje też następny tydzień.
+     */
+    fun paths(className: String, today: LocalDate): List<String> {
+        val name = className.filterNot(Char::isWhitespace)
+        return listOf("$name/${today.plusDays(7).year}", name)
+    }
 
     /** Rzuca [PresetFormatException] z opisem pierwszego błędu (pokazywany w CI i w aplikacji). */
     fun parse(text: String): RoomPreset {

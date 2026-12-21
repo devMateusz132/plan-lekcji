@@ -1,6 +1,8 @@
 # Rozpiski sal
 
-Każdy plik `<klasa>.json` to rozpiska sal jednej klasy, np. [`4Tc.json`](4Tc.json). Aplikacja pobiera klasę ucznia z Librusa, a potem ten plik z gałęzi `main`. Nowa wersja aplikacji nie jest potrzebna: zmiana zapisana na GitHubie trafia do telefonów przy najbliższym otwarciu aplikacji, w tle najpóźniej po około 3 godzinach, albo od razu po stuknięciu „Odśwież rozpiskę” w ustawieniach. GitHub może podawać starą wersję pliku jeszcze przez kilka minut po zapisaniu zmiany.
+Rozpiska sal klasy leży w pliku `<klasa>/<rok>.json`, np. [`4Tc/2027.json`](4Tc/2027.json) to plan 4Tc na 2027 rok. Gdy nie ma pliku na dany rok, aplikacja bierze `<klasa>.json`, np. [`4Tc.json`](4Tc.json). Plik na nowy rok zaczyna działać 25 grudnia, w przerwie świątecznej. Wersje aplikacji do 0.10.0 znają tylko `<klasa>.json`.
+
+Aplikacja pobiera klasę ucznia z Librusa, a potem plik z gałęzi `main`. Nowa wersja aplikacji nie jest potrzebna: zmiana zapisana na GitHubie trafia do telefonów przy najbliższym otwarciu aplikacji, w tle najpóźniej po około 3 godzinach, albo od razu po stuknięciu „Odśwież rozpiskę” w ustawieniach. GitHub może podawać starą wersję pliku jeszcze przez kilka minut po zapisaniu zmiany.
 
 ## Szybka zmiana sali
 
@@ -27,7 +29,7 @@ Każdy plik `<klasa>.json` to rozpiska sal jednej klasy, np. [`4Tc.json`](4Tc.js
 
 | Pole | Znaczenie |
 |---|---|
-| `class` | nazwa klasy, taka sama jak nazwa pliku |
+| `class` | nazwa klasy, taka sama jak nazwa folderu (albo pliku bez roku) |
 | `updated` | data ostatniej zmiany (RRRR-MM-DD), pokazywana w ustawieniach |
 | `day` | `pon`, `wt`, `śr`, `czw`, `pt` (albo `sob`) |
 | `lesson` | numer lekcji jak w planie szkoły (1 to 8:00-8:45) |
@@ -41,4 +43,4 @@ Grupy nie trzeba nigdzie ustawiać. Plan z Librusa ma tylko lekcje danego ucznia
 
 ## Nowa klasa
 
-Dodaj plik `<klasa>.json`, np. `3Ta.json`, z `"class": "3Ta"`. Nazwa musi być taka jak w Librusie (numer i symbol klasy).
+Dodaj plik `<klasa>/<rok>.json`, np. `3Ta/2027.json`, z `"class": "3Ta"`. Nazwa musi być taka jak w Librusie (numer i symbol klasy).

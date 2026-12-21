@@ -11,10 +11,12 @@ import pl.planlekcji.domain.RoomPreset
 import pl.planlekcji.domain.RoomPresets
 import java.io.IOException
 import java.net.URLEncoder
+import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 
 /**
- * Pobiera rozpiskę sal klasy z repozytorium aplikacji: presets/<klasa>.json na gałęzi main.
+ * Pobiera rozpiskę sal klasy z repozytorium aplikacji (gałąź main): presets/<klasa>/<rok>.json,
+ * a gdy jej nie ma, presets/<klasa>.json.
  * Zmiana pliku na GitHubie trafia do aplikacji bez wydawania nowej wersji.
  */
 class RoomPresetDownloader(private val log: (String) -> Unit = {}) {
@@ -31,11 +33,19 @@ class RoomPresetDownloader(private val log: (String) -> Unit = {}) {
         .readTimeout(20, TimeUnit.SECONDS)
         .build()
 
-    suspend fun download(className: String): Result = withContext(Dispatchers.IO) {
-        val file = URLEncoder.encode(className.filterNot(Char::isWhitespace), "UTF-8").replace("+", "%20")
+    suspend fun download(className: String, today: LocalDate = LocalDate.now()): Result = withContext(Dispatchers.IO) {
+        for (path in RoomPresets.paths(className, today)) {
+            val result = fetch(path, className)
+            if (result != Result.Missing) return@withContext result
+        }
+        Result.Missing
+    }
+
+    private fun fetch(path: String, className: String): Result {
+        val file = path.split('/').joinToString("/") { URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
         val url = "https://raw.githubusercontent.com/${BuildConfig.GITHUB_REPO}/main/presets/$file.json"
         val request = Request.Builder().url(url).cacheControl(CacheControl.FORCE_NETWORK).build()
-        try {
+        return try {
             http.newCall(request).execute().use { response ->
                 log("GET presets/$file.json → ${response.code}")
                 when (response.code) {

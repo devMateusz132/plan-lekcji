@@ -111,24 +111,35 @@ class RoomPresetTest {
         expectError("""{ "class": "4Tc", "lessons": [] """, "JSON")
     }
 
+    @Test
+    fun `rozpiska na rok ma pierwszeństwo i zmienia się w przerwie świątecznej`() {
+        assertEquals(listOf("4Tc/2026", "4Tc"), RoomPresets.paths("4 Tc", LocalDate.of(2026, 12, 21)))
+        assertEquals(listOf("4Tc/2027", "4Tc"), RoomPresets.paths("4Tc", LocalDate.of(2026, 12, 28)))
+        assertEquals(listOf("4Tc/2027", "4Tc"), RoomPresets.paths("4Tc", LocalDate.of(2027, 1, 4)))
+    }
+
     /** Każdy plik w presets/ musi się wczytać i mieć nazwę zgodną z klasą - pilnuje tego CI przy każdej zmianie. */
     @Test
     fun `rozpiski z repozytorium są poprawne`() {
         val dir = listOf(File("../presets"), File("presets")).firstOrNull { it.isDirectory }
             ?: return fail("Brak katalogu presets/")
-        val files = dir.listFiles { file -> file.extension == "json" }.orEmpty()
+        val files = dir.walkTopDown().filter { it.extension == "json" }.toList()
         assertTrue("Brak plików w presets/", files.isNotEmpty())
         for (file in files) {
+            // presets/4Tc.json albo presets/4Tc/2027.json
+            val yearly = file.parentFile != dir
+            if (yearly) assertTrue("${file.path}: nazwa pliku musi być rokiem", file.nameWithoutExtension.matches(Regex("20\\d\\d")))
+            val expectedClass = if (yearly) file.parentFile.name else file.nameWithoutExtension
             val parsed = try {
                 RoomPresets.parse(file.readText())
             } catch (e: PresetFormatException) {
-                fail("${file.name}: ${e.message}")
+                fail("${file.path}: ${e.message}")
                 return
             }
-            assertEquals("${file.name}: pole \"class\" musi pasować do nazwy pliku", file.nameWithoutExtension, parsed.className)
+            assertEquals("${file.path}: pole \"class\" musi pasować do nazwy pliku albo folderu", expectedClass, parsed.className)
             LocalDate.parse(parsed.updated) // „updated” w formacie RRRR-MM-DD
             val duplicates = parsed.lessons.groupBy { Triple(it.day, it.number, it.group) }.filterValues { it.size > 1 }.keys
-            assertTrue("${file.name}: powtórzone lekcje $duplicates", duplicates.isEmpty())
+            assertTrue("${file.path}: powtórzone lekcje $duplicates", duplicates.isEmpty())
         }
     }
 

@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Warning
@@ -38,6 +40,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,6 +64,7 @@ import pl.planlekcji.domain.AttendanceDay
 import pl.planlekcji.domain.AttendanceEntry
 import pl.planlekcji.domain.AttendanceKind
 import pl.planlekcji.domain.AttendancePeriod
+import pl.planlekcji.domain.AttendanceRing
 import pl.planlekcji.domain.AttendanceStats
 import pl.planlekcji.domain.SubjectAttendance
 import pl.planlekcji.domain.TimeFormat
@@ -132,7 +136,7 @@ fun AttendanceScreen(
                     EmptyState(stringResource(R.string.attendance_empty_period))
                 }
                 else -> {
-                    item { SummaryCard(summary.total) }
+                    item { SummaryCard(summary.total, onOpenAbsences = { onView(AttendanceView.DAYS) }) }
                     val atRisk = summary.subjects.filter {
                         (it.counts.percent ?: 100.0) < AttendanceStats.CLASSIFICATION_THRESHOLD
                     }
@@ -224,86 +228,117 @@ private fun ViewSwitch(view: AttendanceView, onView: (AttendanceView) -> Unit) {
 
 // ---------- podsumowanie ----------
 
+/** Kółko z podziałem na rodzaje wpisów, obok liczby jako legenda. Dotknięcie pokazuje listę nieobecności. */
 @Composable
-private fun SummaryCard(total: AttendanceCounts) {
+private fun SummaryCard(total: AttendanceCounts, onOpenAbsences: () -> Unit) {
     val percent = total.percent ?: 100.0
-    val tone = percentColor(percent)
-    AppCard(border = tone) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(20.dp)) {
-            PercentRing(percent, tone, Modifier.size(104.dp))
-            Spacer(Modifier.width(20.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    AppCard(
+        modifier = Modifier.clickable(interactionSource = null, indication = null, onClick = onOpenAbsences),
+        border = percentColor(percent),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp)) {
+            AttendanceRingChart(total, percent, Modifier.size(120.dp))
+            Spacer(Modifier.width(16.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
                 Text(stringResource(R.string.attendance_total), style = MaterialTheme.typography.titleMedium)
                 Text(
                     stringResource(R.string.attendance_missed_of, total.absences, total.total),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (total.absent > 0) {
-                    Text(
-                        stringResource(
-                            TimeFormat.polishPlural(
-                                total.absent,
-                                R.string.attendance_unexcused_one,
-                                R.string.attendance_unexcused_few,
-                                R.string.attendance_unexcused_many,
-                            ),
-                            total.absent,
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = kindColor(AttendanceKind.ABSENT),
-                    )
-                } else if (total.absences > 0) {
-                    Text(
-                        stringResource(R.string.attendance_all_excused),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = kindColor(AttendanceKind.PRESENT),
-                    )
-                }
-                val rest = otherCounts(total)
-                if (rest.isNotEmpty()) {
-                    Text(
-                        rest,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                listOf(AttendanceKind.ABSENT, AttendanceKind.EXCUSED, AttendanceKind.LATE, AttendanceKind.RELEASED)
+                    .filter { total.of(it) > 0 }
+                    .forEach { kind ->
+                        LegendRow(kindName(kind), total.of(kind).toString()) {
+                            Box(Modifier.size(8.dp).clip(CircleShape).background(kindColor(kind)))
+                        }
+                    }
+                // Kreska na kółku.
+                LegendRow(stringResource(R.string.attendance_threshold), "75%") {
+                    Box(Modifier.size(width = 10.dp, height = 2.dp).background(MaterialTheme.colorScheme.onSurface))
                 }
             }
         }
     }
 }
 
-/** „12 uspr. · 4 spóźnienia · 1 zwolnienie”, bez zer. */
 @Composable
-private fun otherCounts(total: AttendanceCounts): String = listOfNotNull(
-    total.excused.takeIf { it > 0 }?.let { stringResource(R.string.attendance_excused_short, it) },
-    total.late.takeIf { it > 0 }?.let {
-        stringResource(TimeFormat.polishPlural(it, R.string.attendance_late_one, R.string.attendance_late_few, R.string.attendance_late_many), it)
-    },
-    total.released.takeIf { it > 0 }?.let {
-        stringResource(
-            TimeFormat.polishPlural(it, R.string.attendance_released_one, R.string.attendance_released_few, R.string.attendance_released_many),
-            it,
+private fun LegendRow(label: String, value: String, marker: @Composable () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(contentAlignment = Alignment.CenterStart, modifier = Modifier.width(16.dp)) { marker() }
+        Text(
+            label,
+            style = MaterialTheme.typography.bodySmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
-    },
-).joinToString(" · ")
-
-@Composable
-private fun PercentRing(percent: Double, color: Color, modifier: Modifier = Modifier) {
-    val progress by animateFloatAsState((percent / 100.0).toFloat().coerceIn(0f, 1f), tween(700), label = "ring")
-    val track = MaterialTheme.colorScheme.surfaceContainerHighest
-    Box(contentAlignment = Alignment.Center, modifier = modifier) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val stroke = 10.dp.toPx()
-            val inset = stroke / 2
-            val arcSize = Size(size.width - stroke, size.height - stroke)
-            drawArc(track, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
-            drawArc(color, -90f, 360f * progress, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
-        }
-        Text(TimeFormat.percent(percent), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(
+            value,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(start = 8.dp),
+        )
     }
 }
+
+/** Kółko frekwencji: kawałek na każdy rodzaj wpisu, z przerwami, i kreska na progu 75%. */
+@Composable
+private fun AttendanceRingChart(total: AttendanceCounts, percent: Double, modifier: Modifier = Modifier) {
+    val sweeps = remember(total) { AttendanceRing.sweeps(total, RING_MIN_SWEEP) }
+    // Przy pierwszym wejściu kółko się wypełnia, a przy zmianie semestru kawałki płynnie zmieniają długość.
+    var shown by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) { shown = true }
+    val segments = AttendanceRing.order.map { kind ->
+        val sweep by animateFloatAsState(if (shown) sweeps[kind] ?: 0f else 0f, tween(700), label = kind.name)
+        kindColor(kind) to sweep
+    }
+    val tick = MaterialTheme.colorScheme.onSurface
+    val card = MaterialTheme.colorScheme.surfaceContainer
+    Box(contentAlignment = Alignment.Center, modifier = modifier) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val stroke = 8.dp.toPx()
+            val overhang = 4.dp.toPx() // o tyle kreska progu wystaje poza kółko
+            val inset = stroke / 2 + overhang
+            val arcSize = Size(size.width - 2 * inset, size.height - 2 * inset)
+            val radius = arcSize.width / 2
+            // Zaokrąglony koniec wystaje o pół grubości; odejmujemy go, żeby przerwy były równe.
+            val cap = Math.toDegrees((stroke / 2 / radius).toDouble()).toFloat()
+            val visible = segments.filter { it.second > 0.5f }
+            var start = -90f
+            for ((color, sweep) in visible) {
+                val trim = if (visible.size == 1) 0f else cap + RING_GAP / 2
+                drawArc(
+                    color = color,
+                    startAngle = start + trim,
+                    sweepAngle = (sweep - 2 * trim).coerceAtLeast(0.1f),
+                    useCenter = false,
+                    topLeft = Offset(inset, inset),
+                    size = arcSize,
+                    style = Stroke(stroke, cap = StrokeCap.Round),
+                )
+                start += sweep
+            }
+            // Próg 75% liczony od góry zgodnie z zegarem wypada dokładnie po lewej stronie.
+            val from = Offset(0f, center.y)
+            val to = Offset(stroke + 2 * overhang, center.y)
+            drawLine(card, from, to, strokeWidth = 6.dp.toPx())
+            drawLine(tick, from, to, strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(TimeFormat.percent(percent), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(
+                stringResource(R.string.attendance_ring_label),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** Przerwa między kawałkami i najmniejszy kawałek, w stopniach. */
+private const val RING_GAP = 3f
+private const val RING_MIN_SWEEP = 13f
 
 @Composable
 private fun RiskCard(subjects: List<SubjectAttendance>) {

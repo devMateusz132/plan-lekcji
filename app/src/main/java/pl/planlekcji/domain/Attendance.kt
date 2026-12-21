@@ -55,6 +55,14 @@ data class AttendanceCounts(
      */
     val percent: Double? get() = if (total == 0) null else (total - absences) * 100.0 / total
 
+    fun of(kind: AttendanceKind): Int = when (kind) {
+        AttendanceKind.PRESENT -> present
+        AttendanceKind.LATE -> late
+        AttendanceKind.ABSENT -> absent
+        AttendanceKind.EXCUSED -> excused
+        AttendanceKind.RELEASED -> released
+    }
+
     operator fun plus(kind: AttendanceKind) = when (kind) {
         AttendanceKind.PRESENT -> copy(present = present + 1)
         AttendanceKind.LATE -> copy(late = late + 1)
