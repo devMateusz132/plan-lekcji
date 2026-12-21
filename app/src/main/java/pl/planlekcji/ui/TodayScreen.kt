@@ -65,6 +65,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
 import pl.planlekcji.PlanLekcjiApp
 import pl.planlekcji.R
+import pl.planlekcji.domain.HolidayBreak
 import pl.planlekcji.domain.ScheduleState
 import pl.planlekcji.domain.TimeFormat
 import pl.planlekcji.notify.Notifications
@@ -181,6 +182,27 @@ fun TodayScreen(
     }
     val week = ui.mode == ViewMode.WEEK
     val direction = LocalLayoutDirection.current
+
+    // Przerwa świąteczna: życzenia zamiast planu dnia i tygodnia.
+    val greeting = HolidayBreak.greeting(ui.now.toLocalDate())
+    if (greeting != null) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().snowScroll(),
+            contentPadding = PaddingValues(
+                start = contentPadding.calculateStartPadding(direction) + 16.dp,
+                end = contentPadding.calculateEndPadding(direction) + 16.dp,
+                top = contentPadding.calculateTopPadding() + 8.dp,
+                bottom = contentPadding.calculateBottomPadding() + 16.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            val today = ui.now.toLocalDate()
+            item { ScreenHeader(ui.copy(selectedDate = today, mode = ViewMode.DAY), chip.copy(lucky = null), onOpenAccount, onOpenSettings) }
+            item { UpdateBanner() }
+            item { HolidayCard(greeting, today) }
+        }
+        return
+    }
 
     if (week && LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
         LandscapeWeek(ui, contentPadding, chip, current, onOpenAccount, onOpenSettings, onOpenDay, onPrevious, onNext, onToday, onMode)

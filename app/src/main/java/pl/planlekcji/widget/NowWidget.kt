@@ -30,11 +30,13 @@ import androidx.glance.layout.padding
 import androidx.glance.layout.width
 import pl.planlekcji.PlanLekcjiApp
 import pl.planlekcji.R
+import pl.planlekcji.domain.HolidayBreak
 import pl.planlekcji.domain.Lesson
 import pl.planlekcji.domain.ScheduleCalculator
 import pl.planlekcji.domain.ScheduleState
 import pl.planlekcji.domain.TimeFormat
 import pl.planlekcji.ui.MainActivity
+import pl.planlekcji.ui.holidayTitle
 import java.time.LocalDateTime
 
 /** Widget „Teraz”: bieżąca lekcja albo najbliższa, z odliczaniem do dzwonka. */
@@ -85,7 +87,17 @@ private fun NowContent(lessons: List<Lesson>, now: LocalDateTime) {
     val compact = size.height < NowWidget.LARGE.height
     val wide = size.width >= NowWidget.WIDE.width
     val loggedIn = (context.applicationContext as PlanLekcjiApp).sessionStore.session.value != null
-    val view = if (loggedIn) {
+    val greeting = HolidayBreak.greeting(now.toLocalDate())
+    val view = if (loggedIn && greeting != null) {
+        NowView(
+            lesson = null,
+            label = context.getString(R.string.holiday_break),
+            title = context.getString(holidayTitle(greeting)),
+            subtitle = context.getString(R.string.holiday_plan_back, TimeFormat.dayAndMonth(HolidayBreak.BACK_TO_SCHOOL)),
+            countdownTo = null,
+            countdownPrefix = "",
+        )
+    } else if (loggedIn) {
         describe(context, ScheduleCalculator.compute(lessons, now), now)
     } else {
         NowView(

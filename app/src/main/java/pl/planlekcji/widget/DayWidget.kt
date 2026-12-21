@@ -35,12 +35,14 @@ import androidx.glance.text.TextDecoration
 import androidx.glance.text.TextStyle
 import pl.planlekcji.PlanLekcjiApp
 import pl.planlekcji.R
+import pl.planlekcji.domain.HolidayBreak
 import pl.planlekcji.domain.Lesson
 import pl.planlekcji.domain.LessonStatus
 import pl.planlekcji.domain.ScheduleCalculator
 import pl.planlekcji.domain.ScheduleState
 import pl.planlekcji.domain.TimeFormat
 import pl.planlekcji.ui.MainActivity
+import pl.planlekcji.ui.holidayTitle
 import java.time.LocalDateTime
 
 /**
@@ -98,6 +100,14 @@ private fun DayContent(lessons: List<Lesson>, now: LocalDateTime) {
             .padding(12.dp)
             .clickable(actionStartActivity<MainActivity>()),
     ) {
+        val loggedIn = (context.applicationContext as PlanLekcjiApp).sessionStore.session.value != null
+        val greeting = HolidayBreak.greeting(today)
+        if (loggedIn && greeting != null) {
+            WidgetLabel(context.getString(R.string.holiday_break))
+            WidgetTitle(context.getString(holidayTitle(greeting)), 18.sp)
+            WidgetSubtitle(context.getString(R.string.holiday_plan_back, TimeFormat.dayAndMonth(HolidayBreak.BACK_TO_SCHOOL)))
+            return@Column
+        }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = GlanceModifier.padding(horizontal = 4.dp)) {
             WidgetTitle(dayTitle, 16.sp)
             Text(
@@ -108,7 +118,6 @@ private fun DayContent(lessons: List<Lesson>, now: LocalDateTime) {
         }
         Spacer(GlanceModifier.height(8.dp))
 
-        val loggedIn = (context.applicationContext as PlanLekcjiApp).sessionStore.session.value != null
         if (!loggedIn) {
             WidgetTitle(context.getString(R.string.widget_login_title), 15.sp)
             WidgetSubtitle(context.getString(R.string.widget_login_subtitle))

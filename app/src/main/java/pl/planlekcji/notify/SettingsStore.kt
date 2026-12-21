@@ -87,6 +87,15 @@ class SettingsStore(context: Context) {
         winterEffectsState.value = enabled
     }
 
+    /** Ostatnio zamknięte okno z życzeniami (nazwa z HolidayGreeting), żeby pokazać każde tylko raz. */
+    private val holidaySeenState = MutableStateFlow(prefs.getString(KEY_HOLIDAY_SEEN, null))
+    val holidaySeen: StateFlow<String?> = holidaySeenState.asStateFlow()
+
+    fun setHolidaySeen(greeting: String) {
+        prefs.edit().putString(KEY_HOLIDAY_SEEN, greeting).apply()
+        holidaySeenState.value = greeting
+    }
+
     /** Czy już raz pytaliśmy o zgodę na powiadomienia (żeby nie męczyć przy każdym otwarciu). */
     var permissionAsked: Boolean
         get() = prefs.getBoolean(KEY_PERMISSION_ASKED, false)
@@ -106,6 +115,7 @@ class SettingsStore(context: Context) {
         const val KEY_THEME = "theme"
         const val KEY_WEEK_LANDSCAPE = "week_landscape"
         const val KEY_WINTER_EFFECTS = "winter_effects"
+        const val KEY_HOLIDAY_SEEN = "holiday_seen"
     }
 }
 

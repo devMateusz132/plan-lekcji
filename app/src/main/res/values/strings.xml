@@ -283,6 +283,17 @@
     <string name="setting_quick_sync_description">W dni z lekcjami aplikacja sprawdza Librusa rano co 10 minut (do półtorej godziny przed pierwszą lekcją) i 2 minuty po każdym dzwonku. Zastępstwa i nowe oceny przychodzą po kilku minutach zamiast po godzinie. Każde sprawdzenie to jedno, dwa małe zapytania.</string>
     <string name="quick_sync_may_be_late">Bez zgody na alarmy system może przesuwać szybkie sprawdzanie o kilka minut.</string>
 
+    <!-- Przerwa świąteczna 2026/2027 -->
+    <string name="holiday_break">Przerwa świąteczna</string>
+    <string name="holiday_christmas_title">Wesołych Świąt!</string>
+    <string name="holiday_christmas_text">Spokojnych i radosnych świąt Bożego Narodzenia, dużo odpoczynku i zero myślenia o szkole.</string>
+    <string name="holiday_new_year_title">Szczęśliwego Nowego Roku!</string>
+    <string name="holiday_new_year_text">Udanego 2027 roku, samych dobrych ocen i jak najwięcej odwołanych lekcji.</string>
+    <string name="holiday_thanks">Dziękuję!</string>
+    <string name="holiday_plan_back">Plan lekcji wróci %1$s</string>
+    <string name="holiday_days_one">Do powrotu do szkoły został %1$d dzień</string>
+    <string name="holiday_days_many">Do powrotu do szkoły zostało %1$d dni</string>
+
     <string name="tile_label">Plan lekcji</string>
     <string name="tile_from">od %1$s</string>
     <string name="tile_next_day">%1$s %2$s · %3$s</string>

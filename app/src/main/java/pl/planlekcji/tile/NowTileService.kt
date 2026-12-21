@@ -13,12 +13,15 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import pl.planlekcji.PlanLekcjiApp
 import pl.planlekcji.R
+import pl.planlekcji.domain.HolidayBreak
 import pl.planlekcji.domain.Lesson
 import pl.planlekcji.domain.ScheduleCalculator
 import pl.planlekcji.domain.ScheduleState
 import pl.planlekcji.domain.TimeFormat
 import pl.planlekcji.ui.MainActivity
+import pl.planlekcji.ui.holidayTitle
 import pl.planlekcji.widget.WidgetRefresher
+import java.time.LocalDate
 import java.time.LocalDateTime
 
 /**
@@ -55,8 +58,11 @@ class NowTileService : TileService() {
 
     private suspend fun update() {
         val app = applicationContext as PlanLekcjiApp
+        val greeting = HolidayBreak.greeting(LocalDate.now())
         val content = if (app.sessionStore.session.value == null) {
             Content(getString(R.string.app_title), getString(R.string.widget_login_title), active = false)
+        } else if (greeting != null) {
+            Content(getString(R.string.app_title), getString(holidayTitle(greeting)), active = false)
         } else {
             val now = LocalDateTime.now()
             val today = now.toLocalDate()

@@ -37,7 +37,9 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
+import pl.planlekcji.domain.HolidayBreak
 import pl.planlekcji.notify.Notifications
+import java.time.LocalDate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -95,7 +97,9 @@ class MainActivity : ComponentActivity() {
                 val weekLandscape by app.settings.weekLandscape.collectAsStateWithLifecycle()
 
                 // Tydzień obraca ekran do poziomu; pozostałe ekrany wracają do ustawienia telefonu.
-                val wantLandscape = tab == Tab.TODAY && planMode == ViewMode.WEEK && weekLandscape && !showAccount && !showSettings
+                // W przerwie świątecznej zamiast planu są życzenia, więc nie ma czego obracać.
+                val wantLandscape = tab == Tab.TODAY && planMode == ViewMode.WEEK && weekLandscape && !showAccount && !showSettings &&
+                    !HolidayBreak.isActive(LocalDate.now())
                 DisposableEffect(wantLandscape) {
                     requestedOrientation = if (wantLandscape) {
                         ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -114,6 +118,8 @@ class MainActivity : ComponentActivity() {
                     AccountRoute(onBack = null)
                     return@WithSnowfall
                 }
+
+                HolidayDialog()
 
                 if (showAccount) {
                     BackHandler { showAccount = false }
