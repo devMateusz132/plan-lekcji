@@ -103,7 +103,7 @@ fun GradesScreen(
                 }
                 ui.subjects.isEmpty() -> item { EmptyState(stringResource(R.string.grades_empty_period)) }
                 else -> {
-                    ui.overall?.let { overall -> item { OverallCard(overall, wholeYear = ui.semester == null) } }
+                    item { OverallCard(ui.overall, wholeYear = ui.semester == null) }
                     if (ui.recent.isNotEmpty()) item { RecentCard(ui.recent, ui.grades) }
                     item {
                         SubjectListCard(ui.subjects, name = { it.subject }) { subject ->
@@ -138,27 +138,25 @@ private fun SemesterPicker(selected: Int?, hasSecondSemester: Boolean, onSemeste
 
 // ---------- podsumowanie ----------
 
-/** Średnia śródroczna albo roczna; bez tych ocen (i propozycji) średnia z ocen cząstkowych, wyraźnie podpisana. */
+/** Średnia śródroczna albo roczna; „-”, gdy nie ma jeszcze ani tych ocen, ani propozycji ([overall] null). */
 @Composable
-private fun OverallCard(overall: OverallAverage, wholeYear: Boolean) {
-    val title = when (overall.kind) {
-        OverallKind.ISSUED -> if (wholeYear) R.string.grades_overall_final else R.string.grades_overall_semester
+private fun OverallCard(overall: OverallAverage?, wholeYear: Boolean) {
+    val title = when (overall?.kind) {
         OverallKind.PREDICTED -> if (wholeYear) R.string.grades_overall_final_predicted else R.string.grades_overall_semester_predicted
-        OverallKind.PARTIAL -> R.string.grades_overall_partial
+        OverallKind.ISSUED, null -> if (wholeYear) R.string.grades_overall_final else R.string.grades_overall_semester
     }
-    val hint = when (overall.kind) {
+    val hint = when (overall?.kind) {
         OverallKind.ISSUED -> stringResource(R.string.grades_overall_issued_hint, overall.counted, overall.total)
         OverallKind.PREDICTED ->
             stringResource(R.string.grades_overall_predicted_hint, overall.counted - overall.proposals, overall.proposals, overall.total)
-        OverallKind.PARTIAL ->
-            stringResource(if (wholeYear) R.string.grades_overall_no_final_hint else R.string.grades_overall_no_semester_hint, overall.counted)
+        null -> stringResource(if (wholeYear) R.string.grades_overall_no_final_hint else R.string.grades_overall_no_semester_hint)
     }
     AppCard {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(20.dp)) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
                 Text(hint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (overall.withoutReligion) {
+                if (overall?.withoutReligion == true) {
                     Text(
                         stringResource(R.string.grades_overall_without_religion),
                         style = MaterialTheme.typography.bodySmall,
@@ -168,10 +166,10 @@ private fun OverallCard(overall: OverallAverage, wholeYear: Boolean) {
             }
             Spacer(Modifier.width(12.dp))
             Text(
-                overall.value?.let(::formatAverage) ?: "-",
+                overall?.let { formatAverage(it.value) } ?: "-",
                 style = MaterialTheme.typography.displaySmall,
                 fontWeight = FontWeight.Bold,
-                color = overall.value?.let { gradeColor(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant,
+                color = overall?.let { gradeColor(it.value) } ?: MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

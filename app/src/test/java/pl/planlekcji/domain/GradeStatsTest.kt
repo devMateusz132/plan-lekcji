@@ -139,12 +139,14 @@ class GradeStatsTest {
     }
 
     @Test
-    fun overallWithoutSummaryGradesIsMeanOfSubjectAverages() {
+    fun overallIsEmptyWithoutSummaryGrades() {
         val grades = listOf(grade("1", "5"), grade("2", "4"), grade("3", "3", subject = "Fizyka"))
         for (semester in listOf(1, null)) {
-            val overall = GradeStats.overall(GradeStats.bySubject(grades, semester), semester)
-            assertEquals(OverallAverage(3.75, OverallKind.PARTIAL, counted = 2, total = 2), overall)
+            assertNull(GradeStats.overall(GradeStats.bySubject(grades, semester), semester))
         }
+        // Same oceny śródroczne nie tworzą średniej rocznej.
+        val withSemester = grades + grade("4", "4", kind = GradeKind.SEMESTER)
+        assertNull(GradeStats.overall(GradeStats.bySubject(withSemester, null), null))
     }
 
     @Test

@@ -224,11 +224,10 @@
     <string name="grades_overall_semester_predicted">Przewidywana średnia śródroczna</string>
     <string name="grades_overall_final">Średnia roczna</string>
     <string name="grades_overall_final_predicted">Przewidywana średnia roczna</string>
-    <string name="grades_overall_partial">Średnia z ocen cząstkowych</string>
     <string name="grades_overall_issued_hint">Wystawione oceny: %1$d z %2$d</string>
     <string name="grades_overall_predicted_hint">Wystawione: %1$d, propozycje: %2$d, przedmioty: %3$d</string>
-    <string name="grades_overall_no_semester_hint">Brak ocen śródrocznych. Średnia ze średnich przedmiotów (%1$d)</string>
-    <string name="grades_overall_no_final_hint">Brak ocen rocznych. Średnia ze średnich przedmiotów (%1$d)</string>
+    <string name="grades_overall_no_semester_hint">Brak ocen śródrocznych i propozycji</string>
+    <string name="grades_overall_no_final_hint">Brak ocen rocznych i propozycji</string>
     <string name="grades_overall_without_religion">Bez religii i etyki</string>
     <string name="grades_recent">Ostatnie oceny</string>
     <string name="grades_no_category">Ocena</string>

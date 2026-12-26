@@ -46,14 +46,11 @@ enum class OverallKind {
 
     /** Część przedmiotów (albo wszystkie) ma na razie tylko propozycję. */
     PREDICTED,
-
-    /** Nie ma ani ocen, ani propozycji: średnia ze średnich ocen cząstkowych. */
-    PARTIAL,
 }
 
 /** Średnia na górze ekranu ocen: śródroczna dla semestru, roczna dla całego roku. */
 data class OverallAverage(
-    val value: Double?,
+    val value: Double,
     val kind: OverallKind,
     /** Z ilu przedmiotów ją policzono i ile przedmiotów mogło się do niej liczyć. */
     val counted: Int,
@@ -147,9 +144,9 @@ object GradeStats {
      * Średnia na górę ekranu: z ocen śródrocznych dla semestru, z rocznych dla całego roku ([semester] null).
      * Przedmiot bez wystawionej oceny wchodzi z propozycją, a gdy nie ma nawet propozycji, jest pomijany.
      * Religia i etyka nie liczą się do średniej (rozporządzenie MEN, od 1 września 2024).
-     * Bez żadnych ocen i propozycji zostaje średnia ze średnich ocen cząstkowych.
+     * Null, gdy nie ma ani ocen, ani propozycji (średnich z ocen cząstkowych celowo nie uśredniamy).
      */
-    fun overall(subjects: List<SubjectGrades>, semester: Int?): OverallAverage {
+    fun overall(subjects: List<SubjectGrades>, semester: Int?): OverallAverage? {
         val issuedKind = if (semester == null) GradeKind.FINAL else GradeKind.SEMESTER
         val proposalKind = if (semester == null) GradeKind.FINAL_PROPOSAL else GradeKind.SEMESTER_PROPOSAL
         val (religion, counted) = subjects.partition { religionOrEthics.matches(it.subject) }
@@ -157,23 +154,15 @@ object GradeStats {
         val picked = counted
             .mapNotNull { latest(it.summary, issuedKind) ?: latest(it.summary, proposalKind) }
             .filter { it.numeric != null }
-        if (picked.isNotEmpty()) {
-            val proposals = picked.count { it.kind == proposalKind }
-            return OverallAverage(
-                value = picked.map { it.numeric!! }.average(),
-                kind = if (proposals == 0) OverallKind.ISSUED else OverallKind.PREDICTED,
-                counted = picked.size,
-                total = counted.size,
-                proposals = proposals,
-                withoutReligion = religion.any { subject -> subject.summary.any { it.kind == issuedKind || it.kind == proposalKind } },
-            )
-        }
-        val averages = subjects.mapNotNull { it.average }
+        if (picked.isEmpty()) return null
+        val proposals = picked.count { it.kind == proposalKind }
         return OverallAverage(
-            value = if (averages.isEmpty()) null else averages.average(),
-            kind = OverallKind.PARTIAL,
-            counted = averages.size,
-            total = subjects.size,
+            value = picked.map { it.numeric!! }.average(),
+            kind = if (proposals == 0) OverallKind.ISSUED else OverallKind.PREDICTED,
+            counted = picked.size,
+            total = counted.size,
+            proposals = proposals,
+            withoutReligion = religion.any { subject -> subject.summary.any { it.kind == issuedKind || it.kind == proposalKind } },
         )
     }
 
@@ -213,7 +202,7 @@ object GradeStats {
             while (index < linked.size) {
                 links.getValue(linked[index++]).forEach { if (seen.add(it)) linked.add(it) }
             }
-            linked.map(byId::getValue).sortedWith(byTime).zipWithNext { older, newer -> improvedBy[older.id] = newer.id }
+            linked.map(byId::getValue).sortedWith(byTime).zipWithNext().forEach { (older, newer) -> improvedBy[older.id] = newer.id }
         }
         return grades.map { g -> if (g.improvedById == improvedBy[g.id]) g else g.copy(improvedById = improvedBy[g.id]) }
     }
