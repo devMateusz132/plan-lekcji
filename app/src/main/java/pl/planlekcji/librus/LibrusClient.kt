@@ -352,9 +352,14 @@ class LibrusClient(private val log: (String) -> Unit = {}) {
         LibrusParser.parseAttendances(apiGet(auth, "Attendances"), types, lessonSubjects, subjects)
     }
 
-    /** Oceny z bieżącego roku (3 zapytania: kategorie, komentarze, oceny). */
-    suspend fun grades(auth: ApiAuth, dictionaries: Dictionaries) = io {
+    /**
+     * Oceny z bieżącego roku (3 zapytania: kategorie, komentarze, oceny). Bez kategorii nie wiadomo, jakie
+     * są wagi i które oceny liczą się do średniej. Przy [requireCategories] ich brak jest więc błędem
+     * i zostają ostatnio pobrane oceny, zamiast nowych z błędną średnią.
+     */
+    suspend fun grades(auth: ApiAuth, dictionaries: Dictionaries, requireCategories: Boolean) = io {
         val categories = optionalDictionary { LibrusParser.parseGradeCategories(apiGet(auth, "Grades/Categories")) }
+        if (requireCategories && categories.isEmpty()) throw LibrusException(LibrusErrorKind.UNEXPECTED, "no grade categories")
         val comments = optionalDictionary { LibrusParser.parseGradeComments(apiGet(auth, "Grades/Comments")) }
         LibrusParser.parseGrades(apiGet(auth, "Grades"), categories, comments, dictionaries.subjects, dictionaries.teachers)
     }

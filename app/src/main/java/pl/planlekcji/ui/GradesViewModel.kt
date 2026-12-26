@@ -16,6 +16,7 @@ import pl.planlekcji.PlanLekcjiApp
 import pl.planlekcji.data.GradeRepository
 import pl.planlekcji.domain.Grade
 import pl.planlekcji.domain.GradeStats
+import pl.planlekcji.domain.OverallAverage
 import pl.planlekcji.domain.SubjectGrades
 import pl.planlekcji.librus.LibrusSync
 import pl.planlekcji.librus.SyncStatus
@@ -26,7 +27,7 @@ data class GradesUiState(
     val grades: List<Grade>? = null,
     val semester: Int? = 1,
     val subjects: List<SubjectGrades> = emptyList(),
-    val overall: Double? = null,
+    val overall: OverallAverage? = null,
     val recent: List<Grade> = emptyList(),
     val status: SyncStatus = SyncStatus(),
 ) {
@@ -55,7 +56,7 @@ class GradesViewModel(
                 grades = all,
                 semester = effective,
                 subjects = subjects,
-                overall = GradeStats.overall(subjects),
+                overall = GradeStats.overall(subjects, effective),
                 recent = GradeStats.recent(all.filter { effective == null || it.semester == effective }, RECENT_COUNT),
                 status = syncStatus,
             )

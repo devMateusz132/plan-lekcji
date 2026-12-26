@@ -85,6 +85,69 @@ class GradeStatsTest {
     }
 
     @Test
+    fun orientKeepsOnlyLastImprovementWhenAllPointToTheFirstGrade() {
+        val grades = listOf(
+            grade("10", "1").copy(date = LocalDate.of(2026, 10, 1)),
+            grade("11", "2").copy(date = LocalDate.of(2026, 10, 9), improvedById = "10"),
+            grade("12", "4").copy(date = LocalDate.of(2026, 10, 13), improvedById = "10"),
+        )
+        val oriented = GradeStats.orientImprovements(grades)
+        assertEquals(4.0, GradeStats.average(oriented)!!, 1e-9)
+        assertEquals(listOf(listOf("1", "2", "4")), GradeStats.groups(oriented).map { group -> group.map { it.value } })
+        // Drugi raz (odczyt z bazy) daje to samo.
+        assertEquals(oriented, GradeStats.orientImprovements(oriented))
+    }
+
+    @Test
+    fun improvementOfMissingGradeStillCounts() {
+        val grades = listOf(grade("11", "4").copy(improvedById = "99"), grade("12", "2"))
+        val oriented = GradeStats.orientImprovements(grades)
+        assertEquals(3.0, GradeStats.average(oriented)!!, 1e-9)
+        assertEquals(2, GradeStats.recent(oriented, 5).size)
+    }
+
+    @Test
+    fun overallUsesSemesterGradesForSemesterAndFinalForYear() {
+        val grades = listOf(
+            grade("1", "3"),
+            grade("2", "4", kind = GradeKind.SEMESTER),
+            grade("3", "3", kind = GradeKind.SEMESTER_PROPOSAL),
+            grade("4", "5", semester = 2, kind = GradeKind.FINAL),
+            grade("5", "2", subject = "Fizyka"),
+            grade("6", "3", subject = "Fizyka", kind = GradeKind.SEMESTER),
+            grade("7", "4", subject = "Fizyka", semester = 2, kind = GradeKind.FINAL),
+            grade("8", "6", subject = "Religia", kind = GradeKind.SEMESTER),
+        )
+        val semester = GradeStats.overall(GradeStats.bySubject(grades, 1), 1)
+        assertEquals(OverallAverage(3.5, OverallKind.ISSUED, counted = 2, total = 2, withoutReligion = true), semester)
+        val year = GradeStats.overall(GradeStats.bySubject(grades, null), null)
+        assertEquals(OverallAverage(4.5, OverallKind.ISSUED, counted = 2, total = 2), year)
+    }
+
+    @Test
+    fun overallFillsMissingGradesWithProposals() {
+        val grades = listOf(
+            grade("1", "4", kind = GradeKind.SEMESTER),
+            grade("2", "5", subject = "Fizyka", kind = GradeKind.SEMESTER_PROPOSAL),
+            // Wystawione „nkl” nie ma wartości i nie wraca do wcześniejszej propozycji.
+            grade("3", "2", subject = "Chemia", kind = GradeKind.SEMESTER_PROPOSAL),
+            grade("4", "nkl", subject = "Chemia", kind = GradeKind.SEMESTER),
+            grade("5", "1", subject = "Historia"),
+        )
+        val overall = GradeStats.overall(GradeStats.bySubject(grades, 1), 1)
+        assertEquals(OverallAverage(4.5, OverallKind.PREDICTED, counted = 2, total = 4, proposals = 1), overall)
+    }
+
+    @Test
+    fun overallWithoutSummaryGradesIsMeanOfSubjectAverages() {
+        val grades = listOf(grade("1", "5"), grade("2", "4"), grade("3", "3", subject = "Fizyka"))
+        for (semester in listOf(1, null)) {
+            val overall = GradeStats.overall(GradeStats.bySubject(grades, semester), semester)
+            assertEquals(OverallAverage(3.75, OverallKind.PARTIAL, counted = 2, total = 2), overall)
+        }
+    }
+
+    @Test
     fun addedGrades() {
         val grades = listOf(grade("1", "5"), grade("2", "4"))
         assertEquals(listOf("2"), GradeStats.added(setOf("1"), grades).map { it.id })

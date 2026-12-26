@@ -89,6 +89,9 @@ abstract class GradeDao {
     @Query("SELECT id FROM grades")
     abstract suspend fun ids(): List<String>
 
+    @Query("SELECT EXISTS(SELECT 1 FROM grades WHERE category != '')")
+    abstract suspend fun hasCategories(): Boolean
+
     @Query("DELETE FROM grades")
     abstract suspend fun deleteAll()
 
@@ -109,6 +112,9 @@ class GradeRepository(private val dao: GradeDao) {
         dao.observeAll().map { rows -> GradeStats.orientImprovements(rows.map(GradeEntity::toDomain)) }
 
     suspend fun ids(): Set<String> = dao.ids().toSet()
+
+    /** Czy zapisane oceny mają kategorie, czyli czy Librus udostępnia je w tej szkole. */
+    suspend fun hasCategories(): Boolean = dao.hasCategories()
 
     suspend fun replace(grades: List<Grade>) = dao.replaceAll(grades.distinctBy { it.id }.map(GradeEntity::from))
 

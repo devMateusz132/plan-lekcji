@@ -276,7 +276,8 @@ class LibrusSync(
 
         if (current.gradesAtMillis == null || now - current.gradesAtMillis >= minGapMillis) {
             try {
-                val loaded = client.grades(auth, dictionaries)
+                // Zapisane oceny mają kategorie, więc ich brak to chwilowy błąd Librusa, a nie ustawienie szkoły.
+                val loaded = client.grades(auth, dictionaries, requireCategories = grades.hasCategories())
                 val previous = grades.ids()
                 grades.replace(loaded)
                 status.gradesSucceeded(now)
